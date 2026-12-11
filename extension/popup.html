@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>RefVault Capture</title>
+    <style>
+      body {
+        width: 320px;
+        margin: 0;
+        padding: 14px;
+        background: #0d0e11;
+        color: #f2efe9;
+        font-family: system-ui, -apple-system, sans-serif;
+        font-size: 13px;
+      }
+      h1 {
+        font-size: 16px;
+        margin: 0 0 10px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      .pill {
+        font-size: 10px;
+        color: #e06d44;
+        background: rgba(224, 109, 68, 0.14);
+        padding: 2px 7px;
+        border-radius: 999px;
+      }
+      label {
+        display: block;
+        font-size: 11px;
+        color: #96948e;
+        margin: 8px 0 4px;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+      }
+      input,
+      select,
+      textarea {
+        width: 100%;
+        box-sizing: border-box;
+        background: #14161b;
+        color: #f2efe9;
+        border: 1px solid rgba(242, 239, 233, 0.14);
+        border-radius: 8px;
+        padding: 7px 9px;
+        font-size: 12.5px;
+      }
+      textarea {
+        min-height: 54px;
+        resize: vertical;
+      }
+      .actions {
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+        margin-top: 12px;
+      }
+      button {
+        border: 1px solid rgba(242, 239, 233, 0.18);
+        background: #1b1e25;
+        color: #f2efe9;
+        border-radius: 8px;
+        padding: 8px 10px;
+        font-size: 12.5px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      button.primary {
+        background: #e06d44;
+        border-color: #e06d44;
+        color: #fff;
+      }
+      #status {
+        margin-top: 10px;
+        font-size: 12px;
+        color: #a29f98;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>RefVault <span class="pill">Capture</span></h1>
+
+    <label>Workspace</label>
+    <select id="workspace"></select>
+
+    <label>Title</label>
+    <input id="title" placeholder="Page title..." />
+
+    <label>Tags (comma separated)</label>
+    <input id="tags" placeholder="hero, editorial, dark-ui" />
+
+    <label>What to Borrow</label>
+    <textarea id="borrow" placeholder="Typography contrast, card spacing..."></textarea>
+
+    <div class="actions">
+      <button id="capture-tab" class="primary">Capture Visible Screenshot</button>
+      <button id="capture-hero">Grab Largest Image on Page</button>
+    </div>
+
+    <div id="status"></div>
+    <script src="popup.js"></script>
+  </body>
+</html>

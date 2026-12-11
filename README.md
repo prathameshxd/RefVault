@@ -1,0 +1,37 @@
+# RefVault — Local-First Design Reference Vault & Claude MCP Workspace
+
+RefVault keeps your Behance, Dribbble, Pinterest, and desktop UI screenshots organized in a permanent local vault—completely independent of your Windows Screenshots folder—and feeds Claude **token-smart structured UI specs** via MCP or Markdown briefs.
+
+## Features
+- **Permanent Local Vault (`vault/`)**: Originals are copied into `vault/originals/`, thumbnails into `vault/thumbs/`, and AI-optimized compressed WebP previews into `vault/ai/`. Clean your Windows Screenshots folder anytime without losing saved references.
+- **Zero-Credit Local Color DNA & Metadata**: Automatically extracts top 6 perceptual hex swatches, light/dark surface mode, and viewport classification (`mobile`, `desktop`, `component`).
+- **Windows Screenshots Inbox**: Auto-detects your Windows Screenshots folder so you can review and move keepers straight into a workspace.
+- **Claude MCP Server (`server/mcp.ts`)**: Exposes `list_workspaces`, `get_workspace_brief`, `search_references`, `get_reference_visual`, and `save_design_analysis` so Claude reads lightweight text specs first and caches its own UI breakdown to save image credits.
+- **Chrome/Edge Capture Extension (`extension/`)**: Right-click any image or click the toolbar popup on Behance, Dribbble, or Pinterest to capture into RefVault with source URL auto-attached.
+
+## Quick Start
+```powershell
+npm install
+npm run build
+npm start
+```
+Then open `http://localhost:4321` (or double-click `start-refvault.bat`).
+
+For live development with hot reload:
+```powershell
+npm run dev
+```
+
+## Connecting Claude Desktop / Claude Code via MCP
+Open **Share with Claude** in the top bar of RefVault and click **Copy Config**, or use:
+```json
+{
+  "mcpServers": {
+    "refvault": {
+      "command": "npx.cmd",
+      "args": ["tsx", "C:\\path\\to\\refvault\\server\\mcp.ts"],
+      "cwd": "C:\\path\\to\\refvault"
+    }
+  }
+}
+```
