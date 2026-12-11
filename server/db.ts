@@ -113,6 +113,14 @@ function seedDefaults(): void {
         designDirection: 'Asymmetric editorial rhythm, expressive display headlines paired with highly legible body copy.',
         accentColor: '#6B8F71',
       },
+      {
+        id: 'ws-case-studies',
+        name: 'Case Studies',
+        slug: 'case-studies',
+        description: 'Behance UX/UI case study layouts, problem-solution storytelling, research artifacts, and portfolio slides.',
+        designDirection: 'Clear narrative pacing, alternating section bands, annotated wireframes, user flows, and crisp presentation mockups.',
+        accentColor: '#C98A4B',
+      },
     ];
     const stmt = db.prepare(`
       INSERT INTO workspaces (id, name, slug, description, design_direction, accent_color, created_at, updated_at)
@@ -121,6 +129,26 @@ function seedDefaults(): void {
     for (const w of defaults) {
       stmt.run(w.id, w.name, w.slug, w.description, w.designDirection, w.accentColor, now, now);
     }
+  }
+
+  // Ensure Case Studies workspace exists once for existing vaults
+  const seededCaseStudy = db.prepare('SELECT value FROM settings WHERE key = ?').get('caseStudyWsSeeded');
+  if (!seededCaseStudy) {
+    const now = nowIso();
+    db.prepare(`
+      INSERT OR IGNORE INTO workspaces (id, name, slug, description, design_direction, accent_color, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      'ws-case-studies',
+      'Case Studies',
+      'case-studies',
+      'Behance UX/UI case study layouts, problem-solution storytelling, research artifacts, and portfolio slides.',
+      'Clear narrative pacing, alternating section bands, annotated wireframes, user flows, and crisp presentation mockups.',
+      '#C98A4B',
+      now,
+      now,
+    );
+    db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').run('caseStudyWsSeeded', 'true');
   }
 
   const defaultSettings: Record<string, string> = {
@@ -140,7 +168,16 @@ function seedDefaults(): void {
   }
 }
 
+function migrateCategories(): void {
+  db.prepare(`UPDATE references_tbl SET category = 'Landing' WHERE category = 'Landing Page'`).run();
+  db.prepare(`UPDATE references_tbl SET category = 'SaaS' WHERE category = 'Dashboard'`).run();
+  db.prepare(
+    `UPDATE references_tbl SET category = 'Other' WHERE category NOT IN ('Landing', 'SaaS', 'Case Study', 'Other')`,
+  ).run();
+}
+
 seedDefaults();
+migrateCategories();
 
 function mapWorkspace(row: Record<string, unknown>): Workspace {
   return {
@@ -165,6 +202,13 @@ function safeJsonParse<T>(raw: unknown, fallback: T): T {
   }
 }
 
+function normalizeStoredCategory(raw: unknown): ReferenceCategory {
+  if (raw === 'Landing' || raw === 'Landing Page') return 'Landing';
+  if (raw === 'SaaS' || raw === 'Dashboard') return 'SaaS';
+  if (raw === 'Case Study') return 'Case Study';
+  return 'Other';
+}
+
 function mapReference(row: Record<string, unknown>): ReferenceItem {
   return {
     id: String(row.id),
@@ -172,7 +216,7 @@ function mapReference(row: Record<string, unknown>): ReferenceItem {
     title: String(row.title),
     sourcePlatform: (row.source_platform as SourcePlatform) || 'screenshot',
     sourceUrl: row.source_url ? String(row.source_url) : null,
-    category: (row.category as ReferenceCategory) || 'Other',
+    category: normalizeStoredCategory(row.category),
     tags: safeJsonParse<string[]>(row.tags_json, []),
     whatToBorrow: String(row.what_to_borrow ?? ''),
     whatToAvoid: String(row.what_to_avoid ?? ''),
@@ -434,6 +478,10 @@ export function getRawSettings(): Record<string, string> {
     out[row.key] = row.value;
   }
   return out;
+}
+
+export function setSettingValue(key: string, value: string): void {
+  db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').run(key, value);
 }
 
 export function getAppSettings(): AppSettings {

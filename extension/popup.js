@@ -13,6 +13,10 @@ async function init() {
     const resp = await fetch(`${API_BASE}/api/workspaces`);
     const data = await resp.json();
     wsSelect.innerHTML = '';
+    const autoOpt = document.createElement('option');
+    autoOpt.value = 'auto';
+    autoOpt.textContent = 'Auto-sort (Landing / SaaS / Case Study / Other)';
+    wsSelect.appendChild(autoOpt);
     for (const ws of data.workspaces || []) {
       const opt = document.createElement('option');
       opt.value = ws.id;

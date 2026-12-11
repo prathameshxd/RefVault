@@ -6,15 +6,7 @@ export type SourcePlatform =
   | 'web'
   | 'clipboard';
 
-export type ReferenceCategory =
-  | 'Landing Page'
-  | 'Dashboard'
-  | 'Mobile App'
-  | 'Component'
-  | 'Design System'
-  | 'Typography'
-  | 'Illustration'
-  | 'Other';
+export type ReferenceCategory = 'Landing' | 'SaaS' | 'Case Study' | 'Other';
 
 export type ThemeMode = 'light' | 'dark' | 'mixed';
 

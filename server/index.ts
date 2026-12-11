@@ -8,19 +8,28 @@ import {
   deleteReference,
   deleteWorkspace,
   getAppSettings,
+  getRawSettings,
   getReferenceById,
   getWorkspaceByIdOrSlug,
   insertReference,
   listReferences,
   listWorkspaces,
   markSourceImported,
+  setSettingValue,
   updateAppSettings,
   updateReference,
   updateWorkspace,
 } from './db.js';
 import { analyzeReferenceWithAI } from './ai-analyzer.js';
 import { generateReferenceBriefMarkdown, generateWorkspaceBriefMarkdown } from './brief-generator.js';
-import { deleteStoredFiles, detectSourcePlatform, processAndStoreImage } from './image-processor.js';
+import {
+  classifyReferenceCategory,
+  deleteStoredFiles,
+  detectSourcePlatform,
+  normalizeCategory,
+  processAndStoreImage,
+  workspaceSlugForCategory,
+} from './image-processor.js';
 import { ROOT_DIR, VAULT_DIR, ensureVaultDirs } from './paths.js';
 import { resolveSafeScreenshotPath, scanScreenshotsInbox } from './screenshots-watcher.js';
 import type { ReferenceCategory, SourcePlatform } from './types.js';
@@ -62,10 +71,20 @@ function cleanTitleFromFilename(name: string): string {
     .trim() || 'Untitled Reference';
 }
 
+function resolveTargetWorkspaceId(rawWorkspaceId: unknown, category: ReferenceCategory): string {
+  if (typeof rawWorkspaceId === 'string' && rawWorkspaceId.trim() && rawWorkspaceId !== 'auto') {
+    const explicit = getWorkspaceByIdOrSlug(rawWorkspaceId);
+    if (explicit) return explicit.id;
+  }
+  const autoWs = getWorkspaceByIdOrSlug(workspaceSlugForCategory(category));
+  return autoWs?.id || listWorkspaces()[0].id;
+}
+
 // Health & MCP integration info
 app.get('/api/health', (_req, res) => {
   const mcpScriptPath = path.join(ROOT_DIR, 'server', 'mcp.ts');
   const tsxCliPath = path.join(ROOT_DIR, 'node_modules', 'tsx', 'dist', 'cli.mjs');
+  const nodeCommand = process.env.ELECTRON_RUN_AS_NODE === '1' ? 'node' : process.execPath;
   res.json({
     ok: true,
     vaultDir: VAULT_DIR,
@@ -73,7 +92,7 @@ app.get('/api/health', (_req, res) => {
     mcpConfig: {
       mcpServers: {
         refvault: {
-          command: process.execPath,
+          command: nodeCommand,
           args: [tsxCliPath, mcpScriptPath],
           cwd: ROOT_DIR,
         },
@@ -150,14 +169,11 @@ app.post('/api/references/upload', upload.array('files', 20), async (req, res) =
       res.status(400).json({ error: 'No image files provided.' });
       return;
     }
-    const workspaceId =
-      typeof req.body.workspaceId === 'string' && getWorkspaceByIdOrSlug(req.body.workspaceId)
-        ? getWorkspaceByIdOrSlug(req.body.workspaceId)!.id
-        : listWorkspaces()[0].id;
+    const requestedWsId = typeof req.body.workspaceId === 'string' ? req.body.workspaceId : 'auto';
     const sourceUrl = typeof req.body.sourceUrl === 'string' && req.body.sourceUrl.trim() ? req.body.sourceUrl.trim() : null;
     const sourcePlatform =
       (req.body.sourcePlatform as SourcePlatform) || detectSourcePlatform(sourceUrl, 'screenshot');
-    const category = (req.body.category as ReferenceCategory) || 'Other';
+    const requestedCategory = normalizeCategory(req.body.category);
     const tags = parseTags(req.body.tags);
     const whatToBorrow = typeof req.body.whatToBorrow === 'string' ? req.body.whatToBorrow.trim() : '';
     const whatToAvoid = typeof req.body.whatToAvoid === 'string' ? req.body.whatToAvoid.trim() : '';
@@ -169,6 +185,20 @@ app.post('/api/references/upload', upload.array('files', 20), async (req, res) =
         files.length === 1 && typeof req.body.title === 'string' && req.body.title.trim()
           ? req.body.title.trim()
           : cleanTitleFromFilename(file.originalname);
+      const category =
+        requestedCategory === 'auto'
+          ? await classifyReferenceCategory(file.buffer, {
+              width: processed.width,
+              height: processed.height,
+              filename: file.originalname,
+              title,
+              sourceUrl,
+              sourcePlatform,
+              tags,
+              whatToBorrow,
+            })
+          : requestedCategory;
+      const workspaceId = resolveTargetWorkspaceId(requestedWsId, category);
 
       const item = insertReference({
         ...processed,
@@ -241,23 +271,40 @@ app.post('/api/references/capture', async (req, res) => {
       return;
     }
 
-    const ws =
-      (typeof rawWorkspaceId === 'string' && getWorkspaceByIdOrSlug(rawWorkspaceId)) ||
-      listWorkspaces()[0];
-
     const processed = await processAndStoreImage(buffer, filename);
     const platform =
       (rawPlatform as SourcePlatform) || detectSourcePlatform(sourceUrl || imageUrl, 'web');
+    const resolvedTitle =
+      typeof title === 'string' && title.trim() ? title.trim() : cleanTitleFromFilename(filename);
+    const resolvedSourceUrl =
+      typeof sourceUrl === 'string' && sourceUrl.trim() ? sourceUrl.trim() : imageUrl || null;
+    const parsedTags = parseTags(tags);
+    const resolvedBorrow = typeof whatToBorrow === 'string' ? whatToBorrow.trim() : '';
+    const requestedCategory = normalizeCategory(category);
+    const resolvedCategory =
+      requestedCategory === 'auto'
+        ? await classifyReferenceCategory(buffer, {
+            width: processed.width,
+            height: processed.height,
+            filename,
+            title: resolvedTitle,
+            sourceUrl: resolvedSourceUrl,
+            sourcePlatform: platform,
+            tags: parsedTags,
+            whatToBorrow: resolvedBorrow,
+          })
+        : requestedCategory;
+    const workspaceId = resolveTargetWorkspaceId(rawWorkspaceId, resolvedCategory);
 
     const item = insertReference({
       ...processed,
-      workspaceId: ws.id,
-      title: typeof title === 'string' && title.trim() ? title.trim() : cleanTitleFromFilename(filename),
+      workspaceId,
+      title: resolvedTitle,
       sourcePlatform: platform,
-      sourceUrl: typeof sourceUrl === 'string' && sourceUrl.trim() ? sourceUrl.trim() : imageUrl || null,
-      category: (category as ReferenceCategory) || 'Other',
-      tags: parseTags(tags),
-      whatToBorrow: typeof whatToBorrow === 'string' ? whatToBorrow.trim() : '',
+      sourceUrl: resolvedSourceUrl,
+      category: resolvedCategory,
+      tags: parsedTags,
+      whatToBorrow: resolvedBorrow,
       whatToAvoid: typeof whatToAvoid === 'string' ? whatToAvoid.trim() : '',
       aiAnalysis: null,
     });
@@ -345,12 +392,12 @@ app.post('/api/screenshots/import', async (req, res) => {
       return;
     }
 
-    const ws =
-      (typeof rawWorkspaceId === 'string' && getWorkspaceByIdOrSlug(rawWorkspaceId)) ||
-      listWorkspaces()[0];
     const settings = getAppSettings();
     const shouldDelete =
       typeof deleteOriginal === 'boolean' ? deleteOriginal : settings.deleteScreenshotAfterImport;
+    const requestedCategory = normalizeCategory(category);
+    const parsedTags = parseTags(tags);
+    const resolvedBorrow = typeof whatToBorrow === 'string' ? whatToBorrow.trim() : '';
 
     const imported = [];
     for (const fname of list) {
@@ -358,15 +405,28 @@ app.post('/api/screenshots/import', async (req, res) => {
       if (!safePath || !fs.existsSync(safePath)) continue;
       const buffer = await fs.promises.readFile(safePath);
       const processed = await processAndStoreImage(buffer, fname);
+      const resolvedTitle = cleanTitleFromFilename(fname);
+      const resolvedCategory =
+        requestedCategory === 'auto'
+          ? await classifyReferenceCategory(buffer, {
+              width: processed.width,
+              height: processed.height,
+              filename: fname,
+              title: resolvedTitle,
+              tags: parsedTags,
+              whatToBorrow: resolvedBorrow,
+            })
+          : requestedCategory;
+      const workspaceId = resolveTargetWorkspaceId(rawWorkspaceId, resolvedCategory);
       const item = insertReference({
         ...processed,
-        workspaceId: ws.id,
-        title: cleanTitleFromFilename(fname),
+        workspaceId,
+        title: resolvedTitle,
         sourcePlatform: 'screenshot',
         sourceUrl: null,
-        category: (category as ReferenceCategory) || 'Other',
-        tags: parseTags(tags),
-        whatToBorrow: typeof whatToBorrow === 'string' ? whatToBorrow.trim() : '',
+        category: resolvedCategory,
+        tags: parsedTags,
+        whatToBorrow: resolvedBorrow,
         whatToAvoid: '',
         aiAnalysis: null,
       });
@@ -432,6 +492,50 @@ app.get('/api/references/:id/brief.md', (req, res) => {
   res.type('text/markdown; charset=utf-8').send(generateReferenceBriefMarkdown(ref));
 });
 
+async function autoClassifyVaultReferences(onlyOther = true): Promise<number> {
+  const allRefs = listReferences();
+  let updatedCount = 0;
+  for (const ref of allRefs) {
+    if (onlyOther && ref.category !== 'Other') continue;
+    const filePath = path.join(VAULT_DIR, ref.originalPath);
+    if (!fs.existsSync(filePath)) continue;
+    try {
+      const buffer = await fs.promises.readFile(filePath);
+      const nextCategory = await classifyReferenceCategory(buffer, {
+        width: ref.width,
+        height: ref.height,
+        filename: ref.originalFilename,
+        title: ref.title,
+        sourceUrl: ref.sourceUrl,
+        sourcePlatform: ref.sourcePlatform,
+        tags: ref.tags,
+        whatToBorrow: ref.whatToBorrow,
+      });
+      const shouldRouteWs = ref.workspaceId === 'ws-general' && nextCategory !== 'Other';
+      const nextWorkspaceId = shouldRouteWs
+        ? resolveTargetWorkspaceId('auto', nextCategory)
+        : ref.workspaceId;
+      if (nextCategory !== ref.category || nextWorkspaceId !== ref.workspaceId) {
+        updateReference(ref.id, { category: nextCategory, workspaceId: nextWorkspaceId });
+        updatedCount += 1;
+      }
+    } catch {
+      // skip unreadable image files
+    }
+  }
+  return updatedCount;
+}
+
+app.post('/api/references/auto-classify', async (req, res) => {
+  try {
+    const onlyOther = req.body?.all ? false : true;
+    const updated = await autoClassifyVaultReferences(onlyOther);
+    res.json({ updated });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Auto-classify failed.' });
+  }
+});
+
 // Settings
 app.get('/api/settings', (_req, res) => {
   res.json({ settings: getAppSettings() });
@@ -458,4 +562,10 @@ if (fs.existsSync(distDir)) {
 app.listen(PORT, () => {
   console.log(`RefVault API server running at http://localhost:${PORT}`);
   console.log(`Vault storage: ${VAULT_DIR}`);
+  const rawSettings = getRawSettings();
+  if (rawSettings.autoClassifiedV2 !== 'true') {
+    autoClassifyVaultReferences(true)
+      .then(() => setSettingValue('autoClassifiedV2', 'true'))
+      .catch(() => null);
+  }
 });

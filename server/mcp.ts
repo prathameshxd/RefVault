@@ -67,13 +67,14 @@ server.tool(
   {
     query: z.string().optional().describe('Keyword in title, notes, tags, or cached UI analysis'),
     workspace: z.string().optional().describe('Optional workspace ID or slug'),
+    category: z.enum(['Landing', 'SaaS', 'Case Study', 'Other']).optional().describe('Filter by category (e.g. "Case Study" for Behance UX case studies)'),
     platform: z
       .enum(['behance', 'dribbble', 'pinterest', 'screenshot', 'web', 'clipboard'])
       .optional(),
     themeMode: z.enum(['light', 'dark', 'mixed']).optional(),
     tag: z.string().optional(),
   },
-  async ({ query, workspace, platform, themeMode, tag }) => {
+  async ({ query, workspace, category, platform, themeMode, tag }) => {
     let workspaceId: string | undefined;
     if (workspace) {
       const ws = getWorkspaceByIdOrSlug(workspace);
@@ -86,7 +87,7 @@ server.tool(
       workspaceId = ws.id;
     }
 
-    const refs = listReferences({ workspaceId, platform, themeMode, query, tag });
+    const refs = listReferences({ workspaceId, category, platform, themeMode, query, tag });
     if (refs.length === 0) {
       return {
         content: [{ type: 'text', text: 'No matching references found.' }],

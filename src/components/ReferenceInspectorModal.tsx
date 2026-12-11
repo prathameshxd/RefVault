@@ -3,16 +3,7 @@ import { Copy, ExternalLink, Sparkles, Trash2, X } from 'lucide-react';
 import { api } from '../api';
 import type { ReferenceCategory, ReferenceItem, SourcePlatform, Workspace } from '../types';
 
-const CATEGORIES: ReferenceCategory[] = [
-  'Landing Page',
-  'Dashboard',
-  'Mobile App',
-  'Component',
-  'Design System',
-  'Typography',
-  'Illustration',
-  'Other',
-];
+const CATEGORIES: ReferenceCategory[] = ['Landing', 'SaaS', 'Case Study', 'Other'];
 
 function formatKb(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -37,6 +28,7 @@ export function ReferenceInspectorModal({
   onDeleted,
   onToast,
 }: ReferenceInspectorModalProps) {
+  const [panelTab, setPanelTab] = useState<'overview' | 'details'>('overview');
   const [title, setTitle] = useState(reference.title);
   const [workspaceId, setWorkspaceId] = useState(reference.workspaceId);
   const [sourcePlatform, setSourcePlatform] = useState<SourcePlatform>(reference.sourcePlatform);
@@ -47,11 +39,6 @@ export function ReferenceInspectorModal({
   const [whatToAvoid, setWhatToAvoid] = useState(reference.whatToAvoid);
   const [saving, setSaving] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
-
-  const savingsPct =
-    reference.originalSizeBytes > 0
-      ? Math.max(0, Math.round((1 - reference.aiSizeBytes / reference.originalSizeBytes) * 100))
-      : 0;
 
   async function handleSave() {
     setSaving(true);
@@ -67,7 +54,7 @@ export function ReferenceInspectorModal({
         whatToAvoid,
       });
       onUpdated(res.reference);
-      onToast('Saved reference details.');
+      onToast('Saved changes.');
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Save failed.');
     } finally {
@@ -80,7 +67,7 @@ export function ReferenceInspectorModal({
     try {
       const res = await api.analyzeReference(reference.id);
       onUpdated(res.reference);
-      onToast('Cached UI Craft Spec generated!');
+      onToast('Generated UI spec.');
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Analysis failed.');
     } finally {
@@ -92,18 +79,18 @@ export function ReferenceInspectorModal({
     try {
       const md = await api.getReferenceBriefMarkdown(reference.id);
       await navigator.clipboard.writeText(md);
-      onToast('Copied token-smart reference brief for Claude!');
+      onToast('Copied reference brief.');
     } catch {
       onToast('Could not copy brief.');
     }
   }
 
   async function handleDelete() {
-    if (!confirm(`Delete "${reference.title}" from RefVault permanently?`)) return;
+    if (!confirm('Delete this reference from RefVault permanently?')) return;
     try {
       await api.deleteReference(reference.id);
       onDeleted(reference.id);
-      onToast('Deleted from RefVault.');
+      onToast('Deleted reference.');
       onClose();
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Delete failed.');
@@ -114,251 +101,271 @@ export function ReferenceInspectorModal({
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal-card wide" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
-          <div>
-            <h2 className="modal-title">{reference.title}</h2>
-            <div className="stats-strip" style={{ marginTop: 6 }}>
-              <span className="stat-pill">ID: {reference.id}</span>
-              <span className="stat-pill">
-                {reference.width}×{reference.height} · {reference.viewportType}
-              </span>
-              <span className="stat-pill">Theme: {reference.themeMode}</span>
-              <span className="stat-pill" style={{ color: 'var(--sage)' }}>
-                AI WebP: {formatKb(reference.aiSizeBytes)} ({savingsPct}% smaller than {formatKb(reference.originalSizeBytes)})
-              </span>
-            </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-xs)', flexWrap: 'wrap' }}>
+            <h2 className="modal-title">Reference Inspector</h2>
+            <span className="meta-chip">
+              {reference.width}×{reference.height}
+            </span>
+            <span className="tag-chip cat-pill">{category}</span>
+            <span className="tag-chip">{reference.themeMode}</span>
           </div>
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <button className="btn" onClick={handleCopyBrief}>
-              <Copy size={14} /> Copy Claude Brief
+          <div style={{ display: 'flex', gap: 'var(--space-xs)', alignItems: 'center' }}>
+            <button type="button" className="btn btn-sm" onClick={handleCopyBrief}>
+              <Copy size={13} aria-hidden="true" /> Copy Brief
             </button>
-            <button className="btn btn-ghost btn-icon" onClick={onClose} aria-label="Close">
-              <X size={18} />
+            <button type="button" className="btn btn-ghost btn-icon" onClick={onClose} aria-label="Close">
+              <X size={18} aria-hidden="true" />
             </button>
           </div>
         </div>
 
         <div className="modal-body">
           <div className="inspector-grid">
-            {/* Left column: Image + Color DNA + Cached AI Spec */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-              <div
-                style={{
-                  background: '#090a0d',
-                  borderRadius: 12,
-                  border: '1px solid var(--border-hairline)',
-                  overflow: 'hidden',
-                }}
-              >
-                <img
-                  src={`/vault/${reference.originalPath}`}
-                  alt={reference.title}
-                  style={{ display: 'block', width: '100%', maxHeight: 440, objectFit: 'contain' }}
-                />
+            {/* Left stage: Visual + Color DNA */}
+            <div className="inspector-stage">
+              <div className="inspector-frame">
+                <img src={`/vault/${reference.originalPath}`} alt="Design reference preview" />
               </div>
 
-              <div>
-                <span className="field-label">Extracted Color DNA (click to copy hex)</span>
-                <div className="swatch-grid">
-                  {reference.colors.map((c) => (
-                    <button
-                      key={c.hex}
-                      type="button"
-                      className="swatch-chip"
-                      onClick={() => {
-                        navigator.clipboard.writeText(c.hex);
-                        onToast(`Copied ${c.hex}`);
-                      }}
-                    >
-                      <span className="swatch-dot" style={{ background: c.hex }} />
-                      <span>{c.hex}</span>
-                      <span style={{ color: 'var(--text-muted)' }}>{c.role}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="spec-card">
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <span className="field-label" style={{ margin: 0 }}>
-                    Cached UI Craft Spec (0 image tokens for future chats)
-                  </span>
-                  <button
-                    type="button"
-                    className="btn"
-                    style={{ padding: '5px 10px', fontSize: 12 }}
-                    onClick={handleAnalyze}
-                    disabled={analyzing}
-                  >
-                    <Sparkles size={13} />
-                    {analyzing ? 'Analyzing...' : reference.aiAnalysis ? 'Re-Analyze' : 'Analyze with AI'}
-                  </button>
-                </div>
-
-                {reference.aiAnalysis ? (
-                  <>
-                    {reference.aiAnalysis.summary && (
-                      <div>
-                        <strong>Summary:</strong> {reference.aiAnalysis.summary}
-                      </div>
-                    )}
-                    {reference.aiAnalysis.layoutStructure && (
-                      <div>
-                        <strong>Layout:</strong> {reference.aiAnalysis.layoutStructure}
-                      </div>
-                    )}
-                    {reference.aiAnalysis.typography && (
-                      <div>
-                        <strong>Typography:</strong> {reference.aiAnalysis.typography}
-                      </div>
-                    )}
-                    {reference.aiAnalysis.colorUsage && (
-                      <div>
-                        <strong>Colors:</strong> {reference.aiAnalysis.colorUsage}
-                      </div>
-                    )}
-                    {reference.aiAnalysis.spacingAndRhythm && (
-                      <div>
-                        <strong>Spacing:</strong> {reference.aiAnalysis.spacingAndRhythm}
-                      </div>
-                    )}
-                    {reference.aiAnalysis.cssTokensHint && (
-                      <div className="code-block" style={{ padding: 8 }}>
-                        {reference.aiAnalysis.cssTokensHint}
-                      </div>
-                    )}
-                  </>
-                ) : (
-                  <p style={{ margin: 0, color: 'var(--text-secondary)' }}>
-                    No cached AI spec yet. Either configure an API key in Settings and click{' '}
-                    <strong>Analyze with AI</strong>, or let Claude inspect it once via MCP — Claude can
-                    save its breakdown right back here automatically.
-                  </p>
-                )}
-              </div>
-            </div>
-
-            {/* Right column: Editable Design Notes & Organization */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div>
-                <label className="field-label">Title</label>
-                <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} />
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              {reference.colors.length > 0 && (
                 <div>
-                  <label className="field-label">Workspace</label>
-                  <select
-                    className="select"
-                    value={workspaceId}
-                    onChange={(e) => setWorkspaceId(e.target.value)}
-                  >
-                    {workspaces.map((w) => (
-                      <option key={w.id} value={w.id}>
-                        {w.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="field-label">Category</label>
-                  <select
-                    className="select"
-                    value={category}
-                    onChange={(e) => setCategory(e.target.value as ReferenceCategory)}
-                  >
-                    {CATEGORIES.map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                <div>
-                  <label className="field-label">Source Platform</label>
-                  <select
-                    className="select"
-                    value={sourcePlatform}
-                    onChange={(e) => setSourcePlatform(e.target.value as SourcePlatform)}
-                  >
-                    <option value="dribbble">Dribbble</option>
-                    <option value="behance">Behance</option>
-                    <option value="pinterest">Pinterest</option>
-                    <option value="screenshot">Screenshot</option>
-                    <option value="web">Web</option>
-                    <option value="clipboard">Clipboard</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="field-label">Source URL</label>
-                  <div style={{ display: 'flex', gap: 6 }}>
-                    <input
-                      className="input"
-                      placeholder="https://..."
-                      value={sourceUrl}
-                      onChange={(e) => setSourceUrl(e.target.value)}
-                    />
-                    {sourceUrl && (
-                      <a
-                        className="btn btn-icon"
-                        href={sourceUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        title="Open source"
+                  <span className="field-label">Palette</span>
+                  <div className="swatch-grid">
+                    {reference.colors.map((c) => (
+                      <button
+                        key={c.hex}
+                        type="button"
+                        className="swatch-chip"
+                        title={`${c.role} (${c.percent}%)`}
+                        onClick={() => {
+                          navigator.clipboard.writeText(c.hex);
+                          onToast(`Copied ${c.hex}`);
+                        }}
                       >
-                        <ExternalLink size={15} />
-                      </a>
-                    )}
+                        <span className="swatch-dot" style={{ background: c.hex }} aria-hidden="true" />
+                        <span>{c.hex}</span>
+                      </button>
+                    ))}
                   </div>
                 </div>
+              )}
+            </div>
+
+            {/* Right panel: Progressive disclosure tabs */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-sm)' }}>
+              <div className="tabs" role="tablist" aria-label="Inspector sections">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={panelTab === 'overview'}
+                  className={`tab-btn ${panelTab === 'overview' ? 'active' : ''}`}
+                  onClick={() => setPanelTab('overview')}
+                >
+                  Overview
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={panelTab === 'details'}
+                  className={`tab-btn ${panelTab === 'details' ? 'active' : ''}`}
+                  onClick={() => setPanelTab('details')}
+                >
+                  Details
+                </button>
               </div>
 
-              <div>
-                <label className="field-label">UI Pattern Tags (comma separated)</label>
-                <input
-                  className="input"
-                  placeholder="bento-grid, sticky-header, glassmorphism"
-                  value={tagsText}
-                  onChange={(e) => setTagsText(e.target.value)}
-                />
-              </div>
+              {panelTab === 'overview' ? (
+                <>
+                  <div>
+                    <span className="field-label">Category</span>
+                    <div className="segmented-tabs" style={{ width: '100%', flexWrap: 'wrap' }}>
+                      {CATEGORIES.map((c) => (
+                        <button
+                          key={c}
+                          type="button"
+                          className={`seg-btn ${category === c ? 'active' : ''}`}
+                          style={{ flex: '1 1 auto', justifyContent: 'center' }}
+                          onClick={() => setCategory(c)}
+                        >
+                          {c}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
 
-              <div>
-                <label className="field-label">What to Borrow (Claude reads this first!)</label>
-                <textarea
-                  className="textarea"
-                  style={{ minHeight: 96 }}
-                  placeholder="Describe the exact layout rhythm, typography contrast, card styling, or UX flow you want Claude to adopt..."
-                  value={whatToBorrow}
-                  onChange={(e) => setWhatToBorrow(e.target.value)}
-                />
-              </div>
+                  <div>
+                    <label className="field-label" htmlFor="insp-ws">Workspace</label>
+                    <select
+                      id="insp-ws"
+                      className="select"
+                      value={workspaceId}
+                      onChange={(e) => setWorkspaceId(e.target.value)}
+                    >
+                      {workspaces.map((w) => (
+                        <option key={w.id} value={w.id}>
+                          {w.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
 
-              <div>
-                <label className="field-label">What to Avoid (Optional)</label>
-                <textarea
-                  className="textarea"
-                  placeholder="e.g. Don't copy the heavy drop shadows or multi-color gradients."
-                  value={whatToAvoid}
-                  onChange={(e) => setWhatToAvoid(e.target.value)}
-                />
-              </div>
+                  <div>
+                    <label className="field-label" htmlFor="insp-borrow">What to borrow</label>
+                    <textarea
+                      id="insp-borrow"
+                      className="textarea"
+                      placeholder="Layout rhythm, typography scale, spacing..."
+                      value={whatToBorrow}
+                      onChange={(e) => setWhatToBorrow(e.target.value)}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="field-label" htmlFor="insp-tags">Tags</label>
+                    <input
+                      id="insp-tags"
+                      className="input"
+                      placeholder="bento, pricing, hero"
+                      value={tagsText}
+                      onChange={(e) => setTagsText(e.target.value)}
+                    />
+                  </div>
+
+                  <div className="modal-well">
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--space-xs)' }}>
+                      <span className="field-label" style={{ margin: 0 }}>
+                        AI UI Spec
+                      </span>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={handleAnalyze}
+                        disabled={analyzing}
+                      >
+                        <Sparkles size={13} aria-hidden="true" />
+                        {analyzing
+                          ? 'Analyzing...'
+                          : reference.aiAnalysis
+                            ? 'Refresh'
+                            : 'Generate'}
+                      </button>
+                    </div>
+
+                    {reference.aiAnalysis ? (
+                      <div className="spec-rows">
+                        {reference.aiAnalysis.summary && (
+                          <div>
+                            <strong>Summary:</strong> {reference.aiAnalysis.summary}
+                          </div>
+                        )}
+                        {reference.aiAnalysis.layoutStructure && (
+                          <div>
+                            <strong>Layout:</strong> {reference.aiAnalysis.layoutStructure}
+                          </div>
+                        )}
+                        {reference.aiAnalysis.typography && (
+                          <div>
+                            <strong>Type:</strong> {reference.aiAnalysis.typography}
+                          </div>
+                        )}
+                        {reference.aiAnalysis.cssTokensHint && (
+                          <div className="code-block">{reference.aiAnalysis.cssTokensHint}</div>
+                        )}
+                      </div>
+                    ) : (
+                      <p style={{ fontSize: 'var(--text-xs)', color: 'var(--color-muted)' }}>
+                        No cached spec yet. Generate one with a key in Settings or via MCP.
+                      </p>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div>
+                    <label className="field-label" htmlFor="insp-title">Internal label (hidden in grid)</label>
+                    <input
+                      id="insp-title"
+                      className="input"
+                      value={title}
+                      onChange={(e) => setTitle(e.target.value)}
+                    />
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-xs)' }}>
+                    <div>
+                      <label className="field-label" htmlFor="insp-source">Source</label>
+                      <select
+                        id="insp-source"
+                        className="select"
+                        value={sourcePlatform}
+                        onChange={(e) => setSourcePlatform(e.target.value as SourcePlatform)}
+                      >
+                        <option value="dribbble">Dribbble</option>
+                        <option value="behance">Behance</option>
+                        <option value="pinterest">Pinterest</option>
+                        <option value="screenshot">Screenshot</option>
+                        <option value="web">Web</option>
+                        <option value="clipboard">Clipboard</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="field-label" htmlFor="insp-url">Source URL</label>
+                      <div style={{ display: 'flex', gap: 'var(--space-2xs)' }}>
+                        <input
+                          id="insp-url"
+                          className="input"
+                          placeholder="https://..."
+                          value={sourceUrl}
+                          onChange={(e) => setSourceUrl(e.target.value)}
+                        />
+                        {sourceUrl && (
+                          <a
+                            className="btn btn-icon"
+                            href={sourceUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            title="Open source URL"
+                            aria-label="Open source URL"
+                          >
+                            <ExternalLink size={15} aria-hidden="true" />
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="field-label" htmlFor="insp-avoid">What to avoid</label>
+                    <textarea
+                      id="insp-avoid"
+                      className="textarea"
+                      placeholder="Heavy shadows, low-contrast muted text..."
+                      value={whatToAvoid}
+                      onChange={(e) => setWhatToAvoid(e.target.value)}
+                    />
+                  </div>
+
+                  <div className="modal-well">
+                    <span className="field-label" style={{ margin: 0 }}>Storage</span>
+                    <div className="meta-inline">
+                      <span className="meta-chip">{reference.id}</span>
+                      <span className="meta-chip">
+                        Original {formatKb(reference.originalSizeBytes)}
+                      </span>
+                      <span className="meta-chip">AI WebP {formatKb(reference.aiSizeBytes)}</span>
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
           </div>
         </div>
 
         <div className="modal-footer" style={{ justifyContent: 'space-between' }}>
-          <button
-            type="button"
-            className="btn btn-ghost"
-            style={{ color: '#e67c73' }}
-            onClick={handleDelete}
-          >
-            <Trash2 size={14} /> Delete Reference
+          <button type="button" className="btn btn-danger" onClick={handleDelete}>
+            <Trash2 size={14} aria-hidden="true" /> Delete
           </button>
-          <div style={{ display: 'flex', gap: 10 }}>
+          <div style={{ display: 'flex', gap: 'var(--space-xs)' }}>
             <button type="button" className="btn btn-ghost" onClick={onClose}>
               Close
             </button>

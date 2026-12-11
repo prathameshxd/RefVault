@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import sharp from 'sharp';
 import { AI_DIR, ORIGINALS_DIR, THUMBS_DIR, ensureVaultDirs } from './paths.js';
-import type { ColorSwatch, SourcePlatform, ThemeMode, ViewportType } from './types.js';
+import type { ColorSwatch, ReferenceCategory, SourcePlatform, ThemeMode, ViewportType } from './types.js';
 
 export interface ProcessedImageResult {
   id: string;
@@ -219,6 +219,292 @@ export async function processAndStoreImage(
     viewportType,
     sourceHash,
   };
+}
+
+const SAAS_KEYWORDS = [
+  'saas',
+  'dashboard',
+  'analytics',
+  'admin',
+  'crm',
+  'erp',
+  'console',
+  'workspace',
+  'billing',
+  'invoice',
+  'table',
+  'kanban',
+  'metrics',
+  'kpi',
+  'chart',
+  'settings',
+  'sidebar',
+  'portal',
+  'panel',
+  'linear',
+  'notion',
+  'stripe',
+  'vercel',
+  'supabase',
+  'figma',
+  'slack',
+  'jira',
+  'hubspot',
+  'app ui',
+  'web app',
+  'b2b',
+  'inbox',
+  'workflow',
+  'calendar',
+];
+
+const LANDING_KEYWORDS = [
+  'landing',
+  'hero',
+  'homepage',
+  'home page',
+  'pricing',
+  'waitlist',
+  'marketing',
+  'agency',
+  'studio',
+  'portfolio',
+  'editorial',
+  'launch',
+  'showcase',
+  'promo',
+  'webflow',
+  'framer',
+  'website',
+  'manifesto',
+];
+
+const CASE_STUDY_KEYWORDS = [
+  'case study',
+  'case-study',
+  'casestudy',
+  'behance',
+  'ux research',
+  'user research',
+  'persona',
+  'empathy map',
+  'user journey',
+  'journey map',
+  'wireframe',
+  'user flow',
+  'information architecture',
+  'problem statement',
+  'design process',
+  'redesign',
+  'ux process',
+  'usability',
+  'sitemap',
+  'presentation',
+  'deck',
+  'slide',
+  'takeaways',
+  'retrospective',
+  'before and after',
+  'style guide',
+];
+
+const OTHER_KEYWORDS = [
+  'mobile',
+  'ios',
+  'android',
+  'iphone',
+  'icon',
+  'logo',
+  'illustration',
+  '3d',
+  'poster',
+  'typography',
+  'typeface',
+  'component',
+  'button',
+  'modal',
+  'avatar',
+  'texture',
+  'wallpaper',
+];
+
+export function normalizeCategory(raw?: unknown): ReferenceCategory | 'auto' {
+  if (typeof raw !== 'string') return 'auto';
+  const val = raw.trim().toLowerCase();
+  if (!val || val === 'auto') return 'auto';
+  if (val === 'landing' || val === 'landing page') return 'Landing';
+  if (val === 'saas' || val === 'dashboard') return 'SaaS';
+  if (val === 'case study' || val === 'case-study' || val === 'casestudy' || val === 'ux case study') {
+    return 'Case Study';
+  }
+  if (
+    val === 'other' ||
+    val === 'mobile app' ||
+    val === 'component' ||
+    val === 'design system' ||
+    val === 'typography' ||
+    val === 'illustration'
+  ) {
+    return 'Other';
+  }
+  return 'auto';
+}
+
+export function workspaceSlugForCategory(category: ReferenceCategory): string {
+  if (category === 'Landing') return 'editorial-landing';
+  if (category === 'SaaS') return 'saas-dashboards';
+  if (category === 'Case Study') return 'case-studies';
+  return 'general-inspiration';
+}
+
+function countKeywordHits(haystack: string, keywords: string[]): number {
+  let hits = 0;
+  for (const kw of keywords) {
+    if (haystack.includes(kw)) hits += 1;
+  }
+  return hits;
+}
+
+export async function classifyReferenceCategory(
+  inputBuffer: Buffer,
+  context: {
+    width: number;
+    height: number;
+    filename?: string;
+    title?: string;
+    sourceUrl?: string | null;
+    sourcePlatform?: SourcePlatform;
+    tags?: string[];
+    whatToBorrow?: string;
+  },
+): Promise<ReferenceCategory> {
+  const textSignals = [
+    context.filename || '',
+    context.title || '',
+    context.sourceUrl || '',
+    ...(context.tags || []),
+    context.whatToBorrow || '',
+  ]
+    .join(' ')
+    .toLowerCase();
+
+  let saasScore = countKeywordHits(textSignals, SAAS_KEYWORDS) * 2.5;
+  let landingScore = countKeywordHits(textSignals, LANDING_KEYWORDS) * 2.5;
+  let caseStudyScore = countKeywordHits(textSignals, CASE_STUDY_KEYWORDS) * 2.8;
+  let otherScore = countKeywordHits(textSignals, OTHER_KEYWORDS) * 2.5;
+
+  if (context.sourcePlatform === 'behance' || textSignals.includes('behance.net')) {
+    caseStudyScore += 2.0;
+  }
+
+  const { width, height } = context;
+  const ratio = width > 0 && height > 0 ? width / height : 1.5;
+
+  // Portrait mobile screens or small isolated components belong in Other unless tagged as case study
+  if ((width <= 520 && height <= 520) || (ratio < 0.72 && width < 820)) {
+    otherScore += 3;
+  } else if (height > width * 1.65) {
+    // Tall Behance presentation boards (>= 900px wide) vs tall marketing pages
+    if (width >= 900) {
+      caseStudyScore += 2.2;
+    }
+    landingScore += 2.0;
+  } else if (height > width * 1.35) {
+    landingScore += 2.5;
+  }
+
+  // Visual spatial analysis for desktop-proportioned screenshots
+  if (width >= 720 && ratio >= 1.15 && ratio <= 2.4) {
+    try {
+      const w = 48;
+      const h = 32;
+      const { data } = await sharp(inputBuffer, { failOn: 'none' })
+        .rotate()
+        .resize(w, h, { fit: 'fill' })
+        .grayscale()
+        .raw()
+        .toBuffer({ resolveWithObject: true });
+
+      const px = (x: number, y: number) => data[y * w + x] ?? 128;
+
+      // 1. Check for a persistent left sidebar rail boundary (x in 14%..27% => cols 7..13)
+      let maxBoundaryContrast = 0;
+      let bestBoundaryX = 8;
+      for (let x = 7; x <= 13; x++) {
+        let diffSum = 0;
+        for (let y = 3; y < h - 2; y++) {
+          diffSum += Math.abs(px(x, y) - px(x - 1, y));
+        }
+        const avgDiff = diffSum / (h - 5);
+        if (avgDiff > maxBoundaryContrast) {
+          maxBoundaryContrast = avgDiff;
+          bestBoundaryX = x;
+        }
+      }
+
+      // Check vertical uniformity inside the left rail (x < bestBoundaryX)
+      let railVariance = 0;
+      let railCells = 0;
+      for (let y = 3; y < h - 3; y++) {
+        for (let x = 1; x < bestBoundaryX - 1; x++) {
+          railVariance += Math.abs(px(x, y + 1) - px(x, y));
+          railCells += 1;
+        }
+      }
+      const avgRailStep = railCells > 0 ? railVariance / railCells : 99;
+
+      // 2. Measure UI edge density in main canvas (x >= 12, y >= 4)
+      let mainEdges = 0;
+      let mainCells = 0;
+      for (let y = 4; y < h - 1; y++) {
+        for (let x = 12; x < w - 1; x++) {
+          const dx = Math.abs(px(x + 1, y) - px(x, y));
+          const dy = Math.abs(px(x, y + 1) - px(x, y));
+          if (dx + dy > 10) mainEdges += 1;
+          mainCells += 1;
+        }
+      }
+      const edgeDensity = mainCells > 0 ? mainEdges / mainCells : 0;
+
+      // 3. Check top navigation bar strip activity (y = 1..2 across width)
+      let topBarChanges = 0;
+      for (let x = 2; x < w - 2; x++) {
+        if (Math.abs(px(x + 1, 2) - px(x, 2)) > 10) topBarChanges += 1;
+      }
+
+      if (maxBoundaryContrast >= 12 && avgRailStep <= 10) {
+        saasScore += 3.2;
+      } else if (maxBoundaryContrast >= 12) {
+        saasScore += 2.0;
+      }
+      if (edgeDensity >= 0.24) {
+        saasScore += 1.8;
+      } else if (edgeDensity <= 0.14) {
+        landingScore += 1.8;
+      }
+      if (topBarChanges >= 5 && edgeDensity >= 0.18) {
+        saasScore += 0.8;
+      } else if (topBarChanges <= 4 && edgeDensity < 0.18) {
+        landingScore += 1.0;
+      }
+    } catch {
+      // ignore pixel analysis errors and rely on aspect/text signals
+    }
+  }
+
+  if (caseStudyScore >= saasScore && caseStudyScore >= landingScore && caseStudyScore >= otherScore && caseStudyScore > 0) {
+    return 'Case Study';
+  }
+  if (saasScore >= landingScore && saasScore >= otherScore && saasScore > 0) {
+    return 'SaaS';
+  }
+  if (landingScore >= saasScore && landingScore >= otherScore && landingScore > 0) {
+    return 'Landing';
+  }
+  if (otherScore > 0) {
+    return 'Other';
+  }
+  return ratio >= 1.15 ? 'Landing' : 'Other';
 }
 
 export function deleteStoredFiles(paths: { originalPath: string; thumbPath: string; aiPath: string }): void {

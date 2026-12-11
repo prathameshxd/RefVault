@@ -13,9 +13,19 @@ RefVault keeps your Behance, Dribbble, Pinterest, and desktop UI screenshots org
 ```powershell
 npm install
 npm run build
+```
+
+### Desktop App (Standalone Window & Taskbar Icon)
+```powershell
+npm run desktop
+```
+Or double-click `start-refvault-app.bat` to open RefVault in its own desktop window with a system tray icon (separate from browser tabs).
+
+### Browser / Web Mode (Any OS)
+```powershell
 npm start
 ```
-Then open `http://localhost:4321` (or double-click `start-refvault.bat`).
+Then open `http://localhost:4321` (or double-click `start-refvault.bat`). You can also install it as a standalone PWA directly from Chrome/Edge.
 
 For live development with hot reload:
 ```powershell

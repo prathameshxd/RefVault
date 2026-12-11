@@ -74,6 +74,7 @@ export const api = {
   importScreenshots: (body: {
     filenames: string[];
     workspaceId: string;
+    category?: string;
     deleteOriginal?: boolean;
     tags?: string;
     whatToBorrow?: string;
@@ -82,6 +83,12 @@ export const api = {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
+    }),
+  autoClassify: (all = false) =>
+    jsonRequest<{ updated: number }>('/api/references/auto-classify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ all }),
     }),
 
   getWorkspaceBriefMarkdown: async (slug: string) => {

@@ -56,42 +56,39 @@ export function SettingsModal({ onClose, onSaved, onToast }: SettingsModalProps)
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal-card" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
-          <h2 className="modal-title">Vault &amp; Watcher Settings</h2>
-          <button className="btn btn-ghost btn-icon" onClick={onClose} aria-label="Close">
-            <X size={18} />
+          <h2 className="modal-title">Vault Settings</h2>
+          <button type="button" className="btn btn-ghost btn-icon" onClick={onClose} aria-label="Close">
+            <X size={18} aria-hidden="true" />
           </button>
         </div>
 
         <form onSubmit={handleSubmit}>
           <div className="modal-body">
             <div>
-              <label className="field-label">
-                <FolderOpen size={12} style={{ marginRight: 5, verticalAlign: '-1px' }} />
-                Windows Screenshots Folder Path
+              <label className="field-label" htmlFor="set-dir">
+                <FolderOpen size={12} style={{ display: 'inline', marginRight: 6, verticalAlign: '-1px' }} aria-hidden="true" />
+                Windows Screenshots Folder
               </label>
               <input
+                id="set-dir"
                 className="input"
                 value={screenshotsDir}
                 onChange={(e) => setScreenshotsDir(e.target.value)}
-                placeholder="C:\Users\<username>\OneDrive\Pictures\Screenshots"
+                placeholder={'C:\\Users\\<username>\\OneDrive\\Pictures\\Screenshots'}
               />
-              <p style={{ margin: '6px 0 0', fontSize: 12, color: 'var(--text-secondary)' }}>
-                Files you import from this folder are permanently copied into your RefVault{' '}
-                <code>vault/originals</code> folder, so cleaning Windows Screenshots is always safe.
-              </p>
+              <div className="field-helper">
+                Imported screenshots are copied into <code>vault/originals</code>.
+              </div>
             </div>
 
             <label
+              className="modal-well"
               style={{
-                display: 'flex',
+                flexDirection: 'row',
                 alignItems: 'center',
-                gap: 10,
-                padding: '10px 12px',
-                borderRadius: 10,
-                background: 'var(--bg-canvas)',
-                border: '1px solid var(--border-hairline)',
+                gap: 'var(--space-sm)',
                 cursor: 'pointer',
-                fontSize: 13,
+                fontSize: 'var(--text-sm)',
               }}
             >
               <input
@@ -99,53 +96,55 @@ export function SettingsModal({ onClose, onSaved, onToast }: SettingsModalProps)
                 checked={deleteAfter}
                 onChange={(e) => setDeleteAfter(e.target.checked)}
               />
-              <span>Automatically delete original file from Windows Screenshots after importing</span>
+              <span>Delete original screenshot from OS folder after importing</span>
             </label>
 
-            <div style={{ borderTop: '1px solid var(--border-hairline)', paddingTop: 14 }}>
-              <label className="field-label">
-                <KeyRound size={12} style={{ marginRight: 5, verticalAlign: '-1px' }} />
-                Optional Auto-Spec Vision API (for 1-click &ldquo;Analyze with AI&rdquo;)
+            <div style={{ borderTop: '1px solid var(--color-rule)', paddingTop: 'var(--space-md)' }}>
+              <label className="field-label" htmlFor="set-provider">
+                <KeyRound size={12} style={{ display: 'inline', marginRight: 6, verticalAlign: '-1px' }} aria-hidden="true" />
+                Optional Vision API (for instant UI spec generation)
               </label>
-              <p style={{ margin: '0 0 10px', fontSize: 12, color: 'var(--text-secondary)' }}>
-                Optional: Even without an API key, Claude via MCP can analyze an image once and save
-                its spec back into RefVault automatically.
-              </p>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              <div className="field-helper" style={{ marginBottom: 'var(--space-xs)' }}>
+                Optional: connected MCP clients can also analyze and cache specs without an API key.
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-sm)' }}>
                 <div>
-                  <label className="field-label">Provider</label>
+                  <label className="field-label" htmlFor="set-provider">Provider</label>
                   <select
+                    id="set-provider"
                     className="select"
                     value={aiProvider}
                     onChange={(e) => setAiProvider(e.target.value as AppSettings['aiProvider'])}
                   >
-                    <option value="none">None (use MCP / manual notes)</option>
+                    <option value="none">None (use MCP or manual notes)</option>
                     <option value="anthropic">Anthropic (Claude)</option>
                     <option value="openai">OpenAI (GPT-4o)</option>
                     <option value="gemini">Google Gemini</option>
                   </select>
                 </div>
                 <div>
-                  <label className="field-label">Model Override (Optional)</label>
+                  <label className="field-label" htmlFor="set-model">Model override (optional)</label>
                   <input
+                    id="set-model"
                     className="input"
                     value={aiModel}
                     onChange={(e) => setAiModel(e.target.value)}
-                    placeholder="Default for provider"
+                    placeholder="Provider default"
                   />
                 </div>
               </div>
               {aiProvider !== 'none' && (
-                <div style={{ marginTop: 10 }}>
-                  <label className="field-label">
-                    API Key {aiKeyAlreadySet ? '(saved — enter new key to replace)' : ''}
+                <div style={{ marginTop: 'var(--space-sm)' }}>
+                  <label className="field-label" htmlFor="set-key">
+                    API Key {aiKeyAlreadySet ? '(saved, enter new key to replace)' : ''}
                   </label>
                   <input
+                    id="set-key"
                     type="password"
                     className="input"
                     value={aiApiKey}
                     onChange={(e) => setAiApiKey(e.target.value)}
-                    placeholder={aiKeyAlreadySet ? '••••••••••••••••' : 'sk-...'}
+                    placeholder={aiKeyAlreadySet ? '••••••••' : 'sk-...'}
                   />
                 </div>
               )}
@@ -157,7 +156,7 @@ export function SettingsModal({ onClose, onSaved, onToast }: SettingsModalProps)
               Cancel
             </button>
             <button type="submit" className="btn btn-primary" disabled={saving}>
-              <Save size={14} />
+              <Save size={14} aria-hidden="true" />
               {saving ? 'Saving...' : 'Save Settings'}
             </button>
           </div>

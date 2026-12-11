@@ -10,6 +10,8 @@
     "dev:web": "vite",
     "build": "vite build",
     "start": "tsx server/index.ts",
+    "desktop": "node electron/launch.cjs",
+    "desktop:dev": "concurrently -k \"npm:dev\" \"node electron/launch.cjs --dev\"",
     "mcp": "tsx server/mcp.ts",
     "typecheck": "tsc --noEmit"
   },
@@ -33,6 +35,7 @@
     "@types/react-dom": "^19.1.2",
     "@vitejs/plugin-react": "^4.4.1",
     "concurrently": "^9.1.2",
+    "electron": "^45.7.0",
     "tsx": "^4.19.4",
     "typescript": "^5.8.3",
     "vite": "^6.3.5"

@@ -5,34 +5,70 @@ import {
   ImagePlus,
   Inbox,
   Layers,
+  Menu,
+  Moon,
   RefreshCw,
   Search,
   Settings,
   Share2,
   Sparkles,
+  Sun,
+  Wand2,
+  X,
 } from 'lucide-react';
 import { api } from './api';
 import { CaptureModal } from './components/CaptureModal';
 import { ReferenceInspectorModal } from './components/ReferenceInspectorModal';
 import { SettingsModal } from './components/SettingsModal';
 import { ShareModal } from './components/ShareModal';
-import type { ReferenceItem, ScreenshotInboxItem, Workspace } from './types';
+import type { ReferenceCategory, ReferenceItem, ScreenshotInboxItem, Workspace } from './types';
+
+const CATEGORY_TABS: Array<{ value: 'all' | ReferenceCategory; label: string }> = [
+  { value: 'all', label: 'All' },
+  { value: 'Landing', label: 'Landing' },
+  { value: 'SaaS', label: 'SaaS' },
+  { value: 'Case Study', label: 'Case Study' },
+  { value: 'Other', label: 'Other' },
+];
+
+function readInitialUrlFilter(key: string, fallback: string): string {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    return params.get(key) || fallback;
+  } catch {
+    return fallback;
+  }
+}
 
 export default function App() {
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [references, setReferences] = useState<ReferenceItem[]>([]);
-  const [activeView, setActiveView] = useState<string>('all'); // 'all' | 'inbox' | workspaceId
-  const [search, setSearch] = useState('');
-  const [platformFilter, setPlatformFilter] = useState('all');
-  const [themeFilter, setThemeFilter] = useState('all');
-  const [categoryFilter, setCategoryFilter] = useState('all');
+  const [loadingRefs, setLoadingRefs] = useState(true);
+  const [refsError, setRefsError] = useState<string | null>(null);
+
+  const [activeView, setActiveView] = useState<string>(() => readInitialUrlFilter('view', 'all'));
+  const [search, setSearch] = useState(() => readInitialUrlFilter('q', ''));
+  const [platformFilter, setPlatformFilter] = useState(() => readInitialUrlFilter('source', 'all'));
+  const [themeFilter, setThemeFilter] = useState(() => readInitialUrlFilter('ui', 'all'));
+  const [categoryFilter, setCategoryFilter] = useState<'all' | ReferenceCategory>(() => {
+    const raw = readInitialUrlFilter('category', 'all');
+    return raw === 'Landing' || raw === 'SaaS' || raw === 'Case Study' || raw === 'Other'
+      ? raw
+      : 'all';
+  });
+
+  const [colorMode, setColorMode] = useState<'dark' | 'light'>(() =>
+    document.documentElement.dataset.mode === 'light' ? 'light' : 'dark',
+  );
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   const [inboxDir, setInboxDir] = useState('');
   const [inboxExists, setInboxExists] = useState(true);
   const [inboxItems, setInboxItems] = useState<ScreenshotInboxItem[]>([]);
   const [selectedInboxFiles, setSelectedInboxFiles] = useState<Set<string>>(new Set());
-  const [inboxTargetWs, setInboxTargetWs] = useState('');
+  const [inboxTargetWs, setInboxTargetWs] = useState('auto');
   const [importingInbox, setImportingInbox] = useState(false);
+  const [autoSorting, setAutoSorting] = useState(false);
 
   const [selectedRef, setSelectedRef] = useState<ReferenceItem | null>(null);
   const [showCapture, setShowCapture] = useState(false);
@@ -52,26 +88,60 @@ export default function App() {
     }, 3200);
   }, []);
 
+  const toggleColorMode = useCallback(() => {
+    setColorMode((prev) => {
+      const next = prev === 'dark' ? 'light' : 'dark';
+      document.documentElement.dataset.mode = next;
+      try {
+        localStorage.setItem('refvault-theme', next);
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }, []);
+
+  // Persist active filter state in the URL
+  useEffect(() => {
+    try {
+      const qs = new URLSearchParams();
+      if (activeView !== 'all') qs.set('view', activeView);
+      if (categoryFilter !== 'all') qs.set('category', categoryFilter);
+      if (platformFilter !== 'all') qs.set('source', platformFilter);
+      if (themeFilter !== 'all') qs.set('ui', themeFilter);
+      if (search.trim()) qs.set('q', search.trim());
+      const nextUrl = qs.toString() ? `?${qs.toString()}` : window.location.pathname;
+      window.history.replaceState(null, '', nextUrl);
+    } catch {
+      // ignore history errors
+    }
+  }, [activeView, categoryFilter, platformFilter, themeFilter, search]);
+
   const loadWorkspaces = useCallback(async () => {
     const { workspaces: list } = await api.listWorkspaces();
     setWorkspaces(list);
-    if (!inboxTargetWs && list[0]) {
-      setInboxTargetWs(list[0].id);
-    }
     return list;
-  }, [inboxTargetWs]);
+  }, []);
 
   const loadReferences = useCallback(async () => {
-    const wsParam = activeView === 'all' || activeView === 'inbox' ? 'all' : activeView;
-    const { references: list } = await api.listReferences({
-      workspaceId: wsParam,
-      platform: platformFilter,
-      themeMode: themeFilter,
-      category: categoryFilter,
-      query: search,
-    });
-    setReferences(list);
-  }, [activeView, platformFilter, themeFilter, categoryFilter, search]);
+    setLoadingRefs(true);
+    setRefsError(null);
+    try {
+      const wsParam = activeView === 'all' || activeView === 'inbox' ? 'all' : activeView;
+      // Load workspace references without category filter so tab counts remain accurate
+      const { references: list } = await api.listReferences({
+        workspaceId: wsParam,
+        platform: platformFilter,
+        themeMode: themeFilter,
+        query: search,
+      });
+      setReferences(list);
+    } catch (err) {
+      setRefsError(err instanceof Error ? err.message : 'Could not load references.');
+    } finally {
+      setLoadingRefs(false);
+    }
+  }, [activeView, platformFilter, themeFilter, search]);
 
   const loadScreenshots = useCallback(async () => {
     try {
@@ -80,7 +150,7 @@ export default function App() {
       setInboxExists(data.exists);
       setInboxItems(data.items);
     } catch {
-      // ignore initial load error
+      // ignore initial inbox scan errors
     }
   }, []);
 
@@ -97,8 +167,8 @@ export default function App() {
 
   const targetUploadWorkspaceId = useMemo(() => {
     if (activeView !== 'all' && activeView !== 'inbox') return activeView;
-    return workspaces[0]?.id || '';
-  }, [activeView, workspaces]);
+    return 'auto';
+  }, [activeView]);
 
   const uploadImagesDirectly = useCallback(
     async (files: File[], platform: 'clipboard' | 'screenshot' = 'screenshot') => {
@@ -106,11 +176,13 @@ export default function App() {
       if (images.length === 0) return;
       const fd = new FormData();
       for (const img of images) fd.append('files', img);
-      if (targetUploadWorkspaceId) fd.append('workspaceId', targetUploadWorkspaceId);
+      fd.append('workspaceId', targetUploadWorkspaceId);
+      fd.append('category', 'auto');
       fd.append('sourcePlatform', platform);
       try {
         const res = await api.uploadFiles(fd);
-        toast(`Saved ${res.references.length} pasted/dropped image(s) to RefVault!`);
+        const cats = Array.from(new Set(res.references.map((r) => r.category))).join(', ');
+        toast(`Saved ${res.references.length} image(s) · Auto-filtered: ${cats}`);
         await Promise.all([loadReferences(), loadWorkspaces()]);
       } catch (err) {
         toast(err instanceof Error ? err.message : 'Upload failed.');
@@ -190,12 +262,12 @@ export default function App() {
     if (filenames.length === 0) return;
     setImportingInbox(true);
     try {
-      const wsId = inboxTargetWs || workspaces[0]?.id;
       const { imported } = await api.importScreenshots({
         filenames,
-        workspaceId: wsId,
+        workspaceId: inboxTargetWs || 'auto',
+        category: 'auto',
       });
-      toast(`Copied ${imported.length} screenshot(s) safely into RefVault!`);
+      toast(`Imported and auto-filtered ${imported.length} screenshot(s).`);
       setSelectedInboxFiles(new Set());
       await Promise.all([loadScreenshots(), loadWorkspaces(), loadReferences()]);
     } catch (err) {
@@ -204,6 +276,38 @@ export default function App() {
       setImportingInbox(false);
     }
   }
+
+  async function handleAutoSortAll() {
+    setAutoSorting(true);
+    try {
+      const { updated } = await api.autoClassify(true);
+      await Promise.all([loadReferences(), loadWorkspaces()]);
+      toast(updated > 0 ? `Auto-filtered ${updated} reference(s).` : 'All references are already sorted.');
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Auto-sort failed.');
+    } finally {
+      setAutoSorting(false);
+    }
+  }
+
+  const categoryCounts = useMemo(() => {
+    const counts: Record<'all' | ReferenceCategory, number> = {
+      all: references.length,
+      Landing: 0,
+      SaaS: 0,
+      'Case Study': 0,
+      Other: 0,
+    };
+    for (const ref of references) {
+      counts[ref.category] = (counts[ref.category] ?? 0) + 1;
+    }
+    return counts;
+  }, [references]);
+
+  const visibleReferences = useMemo(() => {
+    if (categoryFilter === 'all') return references;
+    return references.filter((r) => r.category === categoryFilter);
+  }, [references, categoryFilter]);
 
   const activeWorkspace = useMemo(
     () => workspaces.find((w) => w.id === activeView) || null,
@@ -220,6 +324,8 @@ export default function App() {
     [inboxItems],
   );
 
+  const activeWsLabel = activeWorkspace ? activeWorkspace.name : 'auto-sorted workspace';
+
   return (
     <div
       className="app-shell"
@@ -228,79 +334,113 @@ export default function App() {
       onDrop={handleDrop}
     >
       {/* Sidebar */}
-      <aside className="sidebar">
+      <aside className="sidebar" style={mobileNavOpen ? { display: 'flex', position: 'fixed', inset: '0 auto 0 0', width: 256, zIndex: 450 } : undefined}>
         <div className="brand">
           <div className="brand-mark">
             <span className="brand-title">RefVault</span>
-            <span className="brand-tag">Atelier</span>
+            <span className="brand-tag">Vault</span>
           </div>
+          {mobileNavOpen && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-icon"
+              onClick={() => setMobileNavOpen(false)}
+              aria-label="Close navigation"
+            >
+              <X size={16} aria-hidden="true" />
+            </button>
+          )}
         </div>
 
-        <button
-          className={`nav-btn ${activeView === 'all' ? 'active' : ''}`}
-          onClick={() => setActiveView('all')}
-        >
-          <span className="nav-btn-left">
-            <Layers size={15} />
-            <span>All References</span>
-          </span>
-          <span className="count-pill">{totalRefsCount}</span>
-        </button>
+        <nav className="nav-list" aria-label="Primary">
+          <button
+            type="button"
+            className={`nav-btn ${activeView === 'all' ? 'active' : ''}`}
+            onClick={() => {
+              setActiveView('all');
+              setMobileNavOpen(false);
+            }}
+          >
+            <span className="nav-btn-left">
+              <Layers size={15} aria-hidden="true" />
+              <span>All References</span>
+            </span>
+            <span className="count-pill num">{totalRefsCount}</span>
+          </button>
 
-        <button
-          className={`nav-btn ${activeView === 'inbox' ? 'active' : ''}`}
-          onClick={() => {
-            setActiveView('inbox');
-            loadScreenshots();
-          }}
-        >
-          <span className="nav-btn-left">
-            <Inbox size={15} />
-            <span>Screenshots Inbox</span>
-          </span>
-          <span className={`count-pill ${unimportedCount > 0 ? 'alert' : ''}`}>
-            {unimportedCount}
-          </span>
-        </button>
+          <button
+            type="button"
+            className={`nav-btn ${activeView === 'inbox' ? 'active' : ''}`}
+            onClick={() => {
+              setActiveView('inbox');
+              setMobileNavOpen(false);
+              loadScreenshots();
+            }}
+          >
+            <span className="nav-btn-left">
+              <Inbox size={15} aria-hidden="true" />
+              <span>Screenshots Inbox</span>
+            </span>
+            <span className={`count-pill num ${unimportedCount > 0 ? 'alert' : ''}`}>
+              {unimportedCount}
+            </span>
+          </button>
+        </nav>
 
         <div className="nav-section-label">
           <span>Workspaces</span>
           <button
+            type="button"
             className="btn btn-ghost btn-icon"
-            style={{ padding: 3 }}
             title="New workspace"
+            aria-label="New workspace"
             onClick={() => setShowNewWorkspace(true)}
           >
-            <FolderPlus size={14} />
+            <FolderPlus size={14} aria-hidden="true" />
           </button>
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+        <div className="nav-list">
           {workspaces.map((ws) => (
             <button
               key={ws.id}
+              type="button"
               className={`nav-btn ${activeView === ws.id ? 'active' : ''}`}
-              onClick={() => setActiveView(ws.id)}
+              onClick={() => {
+                setActiveView(ws.id);
+                setMobileNavOpen(false);
+              }}
             >
               <span className="nav-btn-left">
-                <span className="ws-dot" style={{ background: ws.accentColor }} />
+                <span className="ws-dot" style={{ background: ws.accentColor }} aria-hidden="true" />
                 <span>{ws.name}</span>
               </span>
-              <span className="count-pill">{ws.referenceCount ?? 0}</span>
+              <span className="count-pill num">{ws.referenceCount ?? 0}</span>
             </button>
           ))}
         </div>
 
         <div className="paste-hint">
-          Press <kbd>Ctrl</kbd>+<kbd>V</kbd> or drag images anywhere to copy them straight into{' '}
-          <strong>{activeWorkspace ? activeWorkspace.name : workspaces[0]?.name}</strong>.
+          Press <kbd>Ctrl</kbd>+<kbd>V</kbd> or drop images anywhere to save and auto-filter into{' '}
+          <strong>{activeWsLabel}</strong>.
         </div>
 
         <div className="sidebar-footer">
-          <button className="nav-btn" onClick={() => setShowSettings(true)}>
+          <button type="button" className="nav-btn" onClick={toggleColorMode}>
             <span className="nav-btn-left">
-              <Settings size={15} />
-              <span>Vault &amp; Watcher Settings</span>
+              {colorMode === 'dark' ? (
+                <Sun size={15} aria-hidden="true" />
+              ) : (
+                <Moon size={15} aria-hidden="true" />
+              )}
+              <span>{colorMode === 'dark' ? 'Light theme' : 'Dark black theme'}</span>
+            </span>
+          </button>
+
+          <button type="button" className="nav-btn" onClick={() => setShowSettings(true)}>
+            <span className="nav-btn-left">
+              <Settings size={15} aria-hidden="true" />
+              <span>Settings</span>
             </span>
           </button>
         </div>
@@ -309,32 +449,42 @@ export default function App() {
       {/* Main Content */}
       <main className="main-area">
         <header className="topbar">
-          <div className="workspace-header-info">
-            <h1 className="workspace-title">
-              {activeView === 'inbox'
-                ? 'Windows Screenshots Inbox'
-                : activeWorkspace
-                  ? activeWorkspace.name
-                  : 'All Design References'}
-            </h1>
-            <p className="workspace-subtitle">
-              {activeView === 'inbox'
-                ? `Watching ${inboxDir} — copy keepers into your vault so you can clean your OS folder freely.`
-                : activeWorkspace?.designDirection ||
-                  activeWorkspace?.description ||
-                  'Permanent local vault with extracted color DNA & token-smart Claude MCP specs.'}
-            </p>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-sm)', minWidth: 0 }}>
+            <button
+              type="button"
+              className="btn btn-ghost btn-icon mobile-menu-btn"
+              onClick={() => setMobileNavOpen(true)}
+              aria-label="Open navigation"
+            >
+              <Menu size={18} aria-hidden="true" />
+            </button>
+
+            <div className="workspace-header-info">
+              <h1 className="workspace-title">
+                {activeView === 'inbox'
+                  ? 'Screenshots Inbox'
+                  : activeWorkspace
+                    ? activeWorkspace.name
+                    : 'Design References'}
+              </h1>
+              <p className="workspace-subtitle">
+                {activeView === 'inbox'
+                  ? `Watching ${inboxDir}`
+                  : activeWorkspace?.description ||
+                    'Auto-sorted visual references with Color DNA and AI design specs.'}
+              </p>
+            </div>
           </div>
 
           <div className="topbar-actions">
             {shareWorkspace && (
-              <button className="btn" onClick={() => setShowShare(true)}>
-                <Share2 size={15} />
-                Share with Claude
+              <button type="button" className="btn" onClick={() => setShowShare(true)}>
+                <Share2 size={15} aria-hidden="true" />
+                Connect AI
               </button>
             )}
-            <button className="btn btn-primary" onClick={() => setShowCapture(true)}>
-              <ImagePlus size={15} />
+            <button type="button" className="btn btn-primary" onClick={() => setShowCapture(true)}>
+              <ImagePlus size={15} aria-hidden="true" />
               Add Reference
             </button>
           </div>
@@ -342,100 +492,141 @@ export default function App() {
 
         {activeView !== 'inbox' ? (
           <>
-            {/* Filter bar */}
+            {/* Auto-Filter Bar */}
             <div className="filter-bar">
-              <div className="search-box">
-                <Search size={15} />
-                <input
-                  className="search-input"
-                  placeholder="Search titles, tags, 'what to borrow', UI specs..."
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
+              <div className="filter-group-left">
+                <div className="segmented-tabs" role="tablist" aria-label="Category filter">
+                  {CATEGORY_TABS.map((tab) => (
+                    <button
+                      key={tab.value}
+                      type="button"
+                      role="tab"
+                      aria-selected={categoryFilter === tab.value}
+                      className={`seg-btn ${categoryFilter === tab.value ? 'active' : ''}`}
+                      onClick={() => setCategoryFilter(tab.value)}
+                    >
+                      <span>{tab.label}</span>
+                      <span className="seg-count">{categoryCounts[tab.value]}</span>
+                    </button>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={handleAutoSortAll}
+                  disabled={autoSorting}
+                  title="Re-run local auto-categorization across your references"
+                >
+                  <Wand2 size={14} aria-hidden="true" />
+                  {autoSorting ? 'Sorting...' : 'Auto-sort'}
+                </button>
               </div>
 
-              <select
-                className="select-pill"
-                value={platformFilter}
-                onChange={(e) => setPlatformFilter(e.target.value)}
-              >
-                <option value="all">All Sources</option>
-                <option value="behance">Behance</option>
-                <option value="dribbble">Dribbble</option>
-                <option value="pinterest">Pinterest</option>
-                <option value="screenshot">Screenshot</option>
-                <option value="clipboard">Clipboard</option>
-                <option value="web">Web</option>
-              </select>
+              <div className="filter-group-right">
+                <div className="search-box">
+                  <Search size={15} aria-hidden="true" />
+                  <input
+                    className="search-input"
+                    aria-label="Search references"
+                    placeholder="Search tags or notes..."
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                  />
+                </div>
 
-              <select
-                className="select-pill"
-                value={themeFilter}
-                onChange={(e) => setThemeFilter(e.target.value)}
-              >
-                <option value="all">All Themes</option>
-                <option value="light">Light UI</option>
-                <option value="dark">Dark UI</option>
-                <option value="mixed">Mixed</option>
-              </select>
+                <select
+                  className="select-pill"
+                  aria-label="Filter by theme"
+                  value={themeFilter}
+                  onChange={(e) => setThemeFilter(e.target.value)}
+                >
+                  <option value="all">All themes</option>
+                  <option value="light">Light UI</option>
+                  <option value="dark">Dark UI</option>
+                  <option value="mixed">Mixed</option>
+                </select>
 
-              <select
-                className="select-pill"
-                value={categoryFilter}
-                onChange={(e) => setCategoryFilter(e.target.value)}
-              >
-                <option value="all">All Categories</option>
-                <option value="Landing Page">Landing Page</option>
-                <option value="Dashboard">Dashboard</option>
-                <option value="Mobile App">Mobile App</option>
-                <option value="Component">Component</option>
-                <option value="Design System">Design System</option>
-                <option value="Typography">Typography</option>
-                <option value="Illustration">Illustration</option>
-                <option value="Other">Other</option>
-              </select>
+                <select
+                  className="select-pill"
+                  aria-label="Filter by source"
+                  value={platformFilter}
+                  onChange={(e) => setPlatformFilter(e.target.value)}
+                >
+                  <option value="all">All sources</option>
+                  <option value="behance">Behance</option>
+                  <option value="dribbble">Dribbble</option>
+                  <option value="pinterest">Pinterest</option>
+                  <option value="screenshot">Screenshot</option>
+                  <option value="clipboard">Clipboard</option>
+                  <option value="web">Web</option>
+                </select>
+              </div>
             </div>
 
             {/* Masonry Vault */}
             <div className="content-scroll">
-              {references.length === 0 ? (
+              {refsError ? (
                 <div className="empty-state">
-                  <Sparkles size={28} style={{ color: 'var(--accent)' }} />
-                  <h3>Your vault is ready for inspiration</h3>
+                  <h3>Could not load references</h3>
+                  <p>{refsError}</p>
+                  <button type="button" className="btn btn-primary" onClick={loadReferences}>
+                    Retry
+                  </button>
+                </div>
+              ) : loadingRefs && references.length === 0 ? (
+                <div className="empty-state">
+                  <h3>Loading vault&hellip;</h3>
+                  <p>Reading your saved design references and extracted Color DNA.</p>
+                </div>
+              ) : visibleReferences.length === 0 ? (
+                <div className="empty-state">
+                  <Sparkles size={24} style={{ color: 'var(--color-accent)', margin: '0 auto' }} aria-hidden="true" />
+                  <h3>
+                    {categoryFilter === 'all'
+                      ? 'Your vault is ready for inspiration'
+                      : `No ${categoryFilter} references match`}
+                  </h3>
                   <p>
-                    Drag &amp; drop screenshots, press <strong>Ctrl+V</strong> with a copied image,
-                    capture directly from Behance/Dribbble/Pinterest with the extension, or import
-                    from your <strong>Screenshots Inbox</strong>.
+                    {categoryFilter === 'all'
+                      ? 'Drop images anywhere, press Ctrl+V, or import from your Screenshots Inbox. Every capture auto-filters into Landing, SaaS, Case Study, or Other.'
+                      : 'Switch category tabs above or add a new screenshot to populate this group.'}
                   </p>
-                  <div style={{ display: 'flex', justifyContent: 'center', gap: 10 }}>
-                    <button className="btn btn-primary" onClick={() => setShowCapture(true)}>
-                      <ImagePlus size={15} /> Add First Reference
+                  <div style={{ display: 'flex', justifyContent: 'center', gap: 'var(--space-xs)' }}>
+                    <button type="button" className="btn btn-primary" onClick={() => setShowCapture(true)}>
+                      <ImagePlus size={15} aria-hidden="true" /> Add Reference
                     </button>
-                    <button className="btn" onClick={() => setActiveView('inbox')}>
-                      <Inbox size={15} /> Check Screenshots Inbox
-                    </button>
+                    {categoryFilter !== 'all' ? (
+                      <button type="button" className="btn" onClick={() => setCategoryFilter('all')}>
+                        Show All
+                      </button>
+                    ) : (
+                      <button type="button" className="btn" onClick={() => setActiveView('inbox')}>
+                        <Inbox size={15} aria-hidden="true" /> Open Inbox
+                      </button>
+                    )}
                   </div>
                 </div>
               ) : (
                 <div className="masonry-grid">
-                  {references.map((ref) => (
-                    <article
+                  {visibleReferences.map((ref) => (
+                    <button
                       key={ref.id}
+                      type="button"
                       className="ref-card"
                       onClick={() => setSelectedRef(ref)}
+                      aria-label={`Inspect ${ref.category} reference`}
                     >
                       <div className="ref-thumb-wrap">
                         <img
                           className="ref-thumb"
                           src={`/vault/${ref.thumbPath}`}
-                          alt={ref.title}
+                          alt=""
                           loading="lazy"
                         />
                         <div className="ref-badges-top">
                           <span className="badge">{ref.sourcePlatform}</span>
-                          {ref.aiAnalysis && (
-                            <span className="badge cached">Spec Cached</span>
-                          )}
+                          {ref.aiAnalysis && <span className="badge cached">Spec ready</span>}
                         </div>
                         {ref.colors.length > 0 && (
                           <div className="color-dna-strip" title="Extracted Color DNA">
@@ -451,21 +642,23 @@ export default function App() {
                           </div>
                         )}
                       </div>
-                      <div className="ref-card-body">
-                        <h3 className="ref-card-title">{ref.title}</h3>
-                        {ref.whatToBorrow && (
-                          <p className="ref-card-note">{ref.whatToBorrow}</p>
-                        )}
+
+                      <div className="ref-card-footer">
                         <div className="ref-card-meta">
-                          <span className="tag-chip">{ref.category}</span>
-                          {ref.tags.slice(0, 3).map((tag) => (
+                          <span className="tag-chip cat-pill">{ref.category}</span>
+                          {ref.tags.slice(0, 2).map((tag) => (
                             <span key={tag} className="tag-chip">
-                              #{tag}
+                              {tag}
                             </span>
                           ))}
                         </div>
+                        <span className="meta-chip">{ref.themeMode}</span>
                       </div>
-                    </article>
+
+                      {ref.whatToBorrow && (
+                        <p className="ref-card-note">{ref.whatToBorrow}</p>
+                      )}
+                    </button>
                   ))}
                 </div>
               )}
@@ -474,46 +667,38 @@ export default function App() {
         ) : (
           /* Screenshots Inbox View */
           <div className="content-scroll">
-            <div
-              style={{
-                display: 'flex',
-                flexWrap: 'wrap',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 12,
-                marginBottom: 18,
-                padding: '12px 16px',
-                background: 'var(--bg-panel)',
-                border: '1px solid var(--border-hairline)',
-                borderRadius: 12,
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>Import into:</span>
+            <div className="inbox-toolbar">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-sm)', flexWrap: 'wrap' }}>
+                <span style={{ fontSize: 'var(--text-sm)', color: 'var(--color-ink-2)' }}>
+                  Import into:
+                </span>
                 <select
                   className="select-pill"
+                  aria-label="Import target workspace"
                   value={inboxTargetWs}
                   onChange={(e) => setInboxTargetWs(e.target.value)}
                 >
+                  <option value="auto">Auto-sort by category</option>
                   {workspaces.map((w) => (
                     <option key={w.id} value={w.id}>
                       {w.name}
                     </option>
                   ))}
                 </select>
-                <button className="btn" onClick={loadScreenshots}>
-                  <RefreshCw size={14} /> Rescan Folder
+                <button type="button" className="btn" onClick={loadScreenshots}>
+                  <RefreshCw size={14} aria-hidden="true" /> Rescan
                 </button>
               </div>
 
-              <div style={{ display: 'flex', gap: 8 }}>
+              <div>
                 {selectedInboxFiles.size > 0 && (
                   <button
+                    type="button"
                     className="btn btn-primary"
                     disabled={importingInbox}
                     onClick={() => importScreenshots(Array.from(selectedInboxFiles))}
                   >
-                    Save Selected ({selectedInboxFiles.size}) to Vault
+                    Save Selected ({selectedInboxFiles.size})
                   </button>
                 )}
               </div>
@@ -523,17 +708,16 @@ export default function App() {
               <div className="empty-state">
                 <h3>Screenshots folder not found</h3>
                 <p>
-                  Couldn&apos;t find <code>{inboxDir}</code>. Update the folder path in Vault
-                  Settings to point at your Windows Screenshots folder.
+                  Could not find <code>{inboxDir}</code>. Update the path in Settings.
                 </p>
-                <button className="btn btn-primary" onClick={() => setShowSettings(true)}>
-                  Configure Folder Path
+                <button type="button" className="btn btn-primary" onClick={() => setShowSettings(true)}>
+                  Configure Path
                 </button>
               </div>
             ) : inboxItems.length === 0 ? (
               <div className="empty-state">
-                <h3>Inbox is spotless</h3>
-                <p>No image files found in <code>{inboxDir}</code> right now.</p>
+                <h3>Inbox is clear</h3>
+                <p>No screenshot files found in your configured folder.</p>
               </div>
             ) : (
               <div className="inbox-grid">
@@ -547,43 +731,31 @@ export default function App() {
                       <img
                         className="inbox-preview"
                         src={`/api/screenshots/preview?file=${encodeURIComponent(item.filename)}`}
-                        alt={item.filename}
+                        alt="Captured screenshot preview"
                         loading="lazy"
                       />
                       <div className="inbox-body">
-                        <div
-                          style={{
-                            fontSize: 12.5,
-                            fontWeight: 600,
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            whiteSpace: 'nowrap',
-                          }}
-                          title={item.filename}
-                        >
-                          {item.filename}
-                        </div>
-                        <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
-                          {Math.round(item.sizeBytes / 1024)} KB ·{' '}
-                          {new Date(item.modifiedAt).toLocaleDateString()}
+                        <div className="meta-inline">
+                          <span className="num">{Math.round(item.sizeBytes / 1024)} KB</span>
+                          <span>{new Date(item.modifiedAt).toLocaleDateString()}</span>
                         </div>
                         <div
                           style={{
                             marginTop: 'auto',
-                            paddingTop: 6,
+                            paddingTop: 'var(--space-xs)',
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'space-between',
-                            gap: 8,
+                            gap: 'var(--space-xs)',
                           }}
                         >
                           <label
                             style={{
                               display: 'flex',
                               alignItems: 'center',
-                              gap: 6,
-                              fontSize: 12,
-                              color: 'var(--text-secondary)',
+                              gap: 'var(--space-xs)',
+                              fontSize: 'var(--text-xs)',
+                              color: 'var(--color-ink-2)',
                               cursor: 'pointer',
                             }}
                           >
@@ -605,21 +777,22 @@ export default function App() {
                               style={{
                                 display: 'inline-flex',
                                 alignItems: 'center',
-                                gap: 4,
-                                fontSize: 12,
-                                color: 'var(--sage)',
+                                gap: 'var(--space-2xs)',
+                                fontSize: 'var(--text-xs)',
+                                color: 'var(--color-success)',
+                                fontWeight: 500,
                               }}
                             >
-                              <CheckCircle2 size={14} /> Vaulted
+                              <CheckCircle2 size={14} aria-hidden="true" /> Vaulted
                             </span>
                           ) : (
                             <button
-                              className="btn btn-primary"
-                              style={{ padding: '5px 10px', fontSize: 12 }}
+                              type="button"
+                              className="btn btn-primary btn-sm"
                               disabled={importingInbox}
                               onClick={() => importScreenshots([item.filename])}
                             >
-                              Save to Vault
+                              Save
                             </button>
                           )}
                         </div>
@@ -637,12 +810,10 @@ export default function App() {
       {isDragging && (
         <div className="drop-overlay">
           <div className="drop-box">
-            <ImagePlus size={36} style={{ color: 'var(--accent)', marginBottom: 10 }} />
-            <h2 style={{ fontFamily: 'var(--font-serif)', fontWeight: 400, margin: '0 0 6px' }}>
-              Drop images to copy into RefVault
-            </h2>
-            <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: 13 }}>
-              Stored safely in your local vault — safe even if you delete the original later.
+            <ImagePlus size={32} style={{ color: 'var(--color-accent)', margin: '0 auto var(--space-sm)' }} aria-hidden="true" />
+            <h2>Drop images to save into RefVault</h2>
+            <p style={{ marginTop: 'var(--space-xs)', color: 'var(--color-ink-2)', fontSize: 'var(--text-sm)' }}>
+              Auto-filtered into Landing, SaaS, Case Study, or Other on arrival.
             </p>
           </div>
         </div>
@@ -653,25 +824,35 @@ export default function App() {
         <div className="modal-backdrop" onClick={() => setShowNewWorkspace(false)}>
           <div className="modal-card" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
-              <h2 className="modal-title">New Design Workspace</h2>
+              <h2 className="modal-title">New Workspace</h2>
+              <button
+                type="button"
+                className="btn btn-ghost btn-icon"
+                onClick={() => setShowNewWorkspace(false)}
+                aria-label="Close"
+              >
+                <X size={18} aria-hidden="true" />
+              </button>
             </div>
             <form onSubmit={handleCreateWorkspace}>
               <div className="modal-body">
                 <div>
-                  <label className="field-label">Workspace Name</label>
+                  <label className="field-label" htmlFor="new-ws-name">Workspace name</label>
                   <input
+                    id="new-ws-name"
                     className="input"
                     autoFocus
-                    placeholder="e.g. Fintech Mobile App"
+                    placeholder="Fintech Mobile App"
                     value={newWsName}
                     onChange={(e) => setNewWsName(e.target.value)}
                   />
                 </div>
                 <div>
-                  <label className="field-label">Aesthetic Direction (helps Claude design better)</label>
+                  <label className="field-label" htmlFor="new-ws-dir">Design direction (optional)</label>
                   <textarea
+                    id="new-ws-dir"
                     className="textarea"
-                    placeholder="e.g. Crisp warm light surfaces, tabular numbers, tactile bottom sheets, restrained coral CTA."
+                    placeholder="Warm light surfaces, tabular numbers, restrained accent"
                     value={newWsDirection}
                     onChange={(e) => setNewWsDirection(e.target.value)}
                   />
@@ -742,7 +923,11 @@ export default function App() {
         />
       )}
 
-      {toastMsg && <div className="toast">{toastMsg}</div>}
+      {toastMsg && (
+        <div className="toast" role="status">
+          {toastMsg}
+        </div>
+      )}
     </div>
   );
 }

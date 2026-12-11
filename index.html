@@ -3,11 +3,28 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>RefVault — Design Reference Vault &amp; Claude MCP Workspace</title>
+    <meta
+      name="description"
+      content="Local-first design reference vault that auto-filters UI screenshots into Landing, SaaS, Case Study, and Other and connects structured specs to any AI assistant."
+    />
+    <title>RefVault: Design Reference Vault and AI Spec Workspace</title>
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="theme-color" content="#0b0a09" />
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('refvault-theme');
+          document.documentElement.dataset.mode = saved === 'light' ? 'light' : 'dark';
+        } catch (e) {
+          document.documentElement.dataset.mode = 'dark';
+        }
+      })();
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap"
       rel="stylesheet"
     />
   </head>
