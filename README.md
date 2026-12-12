@@ -45,3 +45,8 @@ Open **Share with Claude** in the top bar of RefVault and click **Copy Config**,
   }
 }
 ```
+Copyright © 2026 RefVault. All rights reserved.
+
+This repository is publicly available for viewing and evaluation purposes only.
+
+No permission is granted to copy, modify, distribute, sublicense, or use this software commercially without prior written permission from the copyright holder.
