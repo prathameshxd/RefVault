@@ -1,6 +1,5 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import cors from 'cors';
 import express from 'express';
 import multer from 'multer';
 import {
@@ -30,6 +29,7 @@ import {
   processAndStoreImage,
   workspaceSlugForCategory,
 } from './image-processor.js';
+import { originGuard } from './origin-guard.js';
 import { ROOT_DIR, VAULT_DIR, ensureVaultDirs } from './paths.js';
 import { resolveSafeScreenshotPath, scanScreenshotsInbox } from './screenshots-watcher.js';
 import type { ReferenceCategory, SourcePlatform } from './types.js';
@@ -39,13 +39,7 @@ ensureVaultDirs();
 const app = express();
 const PORT = Number(process.env.PORT || 4321);
 
-app.use((req, res, next) => {
-  if (req.headers['access-control-request-private-network']) {
-    res.setHeader('Access-Control-Allow-Private-Network', 'true');
-  }
-  next();
-});
-app.use(cors());
+app.use(originGuard); // only the app, local dev servers and the capture extension may call the API
 app.use(express.json({ limit: '25mb' }));
 
 // Serve vaulted images (originals, thumbs, ai-optimized webp)
