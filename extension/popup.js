@@ -1,21 +1,46 @@
-const API_BASE = 'http://localhost:4321';
+const API_BASES = ['http://127.0.0.1:4321', 'http://localhost:4321'];
 const wsSelect = document.getElementById('workspace');
-const titleInput = document.getElementById('title');
+const categorySelect = document.getElementById('category');
 const tagsInput = document.getElementById('tags');
 const borrowInput = document.getElementById('borrow');
 const statusEl = document.getElementById('status');
+const tabBtn = document.getElementById('capture-tab');
+const heroBtn = document.getElementById('capture-hero');
+
+let activeBase = API_BASES[0];
+let activeTabTitle = '';
+
+async function apiFetch(path, init) {
+  let lastErr = null;
+  const order = [activeBase, ...API_BASES.filter((b) => b !== activeBase)];
+  for (const base of order) {
+    try {
+      const resp = await fetch(`${base}${path}`, init);
+      activeBase = base;
+      return resp;
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw lastErr || new Error('RefVault server is not running on port 4321.');
+}
+
+function setBusy(busy) {
+  tabBtn.disabled = busy;
+  heroBtn.disabled = busy;
+}
 
 async function init() {
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    if (tab?.title) titleInput.value = tab.title;
+    if (tab?.title) activeTabTitle = tab.title;
 
-    const resp = await fetch(`${API_BASE}/api/workspaces`);
+    const resp = await apiFetch('/api/workspaces');
     const data = await resp.json();
     wsSelect.innerHTML = '';
     const autoOpt = document.createElement('option');
     autoOpt.value = 'auto';
-    autoOpt.textContent = 'Auto-sort (Landing / SaaS / Case Study / Other)';
+    autoOpt.textContent = 'Auto-sort';
     wsSelect.appendChild(autoOpt);
     for (const ws of data.workspaces || []) {
       const opt = document.createElement('option');
@@ -29,37 +54,46 @@ async function init() {
   }
 }
 
-document.getElementById('capture-tab').addEventListener('click', async () => {
+tabBtn.addEventListener('click', async () => {
   statusEl.textContent = 'Capturing screenshot...';
+  statusEl.style.color = '#b3b0aa';
+  setBusy(true);
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (!tab || !tab.id) throw new Error('No active browser tab found.');
     const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' });
-    const resp = await fetch(`${API_BASE}/api/references/capture`, {
+    const resp = await apiFetch('/api/references/capture', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         imageDataUrl: dataUrl,
         sourceUrl: tab.url || '',
-        title: titleInput.value || tab.title,
+        title: activeTabTitle || tab.title || 'Captured Screenshot',
         workspaceId: wsSelect.value,
+        category: categorySelect.value,
         tags: tagsInput.value,
         whatToBorrow: borrowInput.value,
       }),
     });
     const out = await resp.json();
     if (!resp.ok) throw new Error(out.error || 'Failed');
-    statusEl.textContent = 'Saved screenshot to RefVault!';
+    statusEl.textContent = `Saved (${out.reference?.category || 'Auto'}) to RefVault.`;
     statusEl.style.color = '#68a377';
   } catch (err) {
-    statusEl.textContent = err.message || 'Capture failed.';
+    statusEl.textContent = err.message || 'Capture failed (internal browser pages cannot be captured).';
     statusEl.style.color = '#e67c73';
+  } finally {
+    setBusy(false);
   }
 });
 
-document.getElementById('capture-hero').addEventListener('click', async () => {
+heroBtn.addEventListener('click', async () => {
   statusEl.textContent = 'Scanning page images...';
+  statusEl.style.color = '#b3b0aa';
+  setBusy(true);
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (!tab || !tab.id) throw new Error('No active browser tab found.');
     const [{ result: bestImg }] = await chrome.scripting.executeScript({
       target: { tabId: tab.id },
       func: () => {
@@ -70,27 +104,31 @@ document.getElementById('capture-hero').addEventListener('click', async () => {
       },
     });
     if (!bestImg) {
-      throw new Error('No large image found. Try "Capture Visible Screenshot" instead.');
+      throw new Error('No large image found. Use "Capture Visible Screenshot" instead.');
     }
-    const resp = await fetch(`${API_BASE}/api/references/capture`, {
+    const isDataUrl = bestImg.startsWith('data:image/');
+    const resp = await apiFetch('/api/references/capture', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        imageUrl: bestImg,
+        ...(isDataUrl ? { imageDataUrl: bestImg } : { imageUrl: bestImg }),
         sourceUrl: tab.url || '',
-        title: titleInput.value || tab.title,
+        title: activeTabTitle || tab.title || 'Saved Design Reference',
         workspaceId: wsSelect.value,
+        category: categorySelect.value,
         tags: tagsInput.value,
         whatToBorrow: borrowInput.value,
       }),
     });
     const out = await resp.json();
     if (!resp.ok) throw new Error(out.error || 'Failed');
-    statusEl.textContent = 'Saved image to RefVault!';
+    statusEl.textContent = `Saved (${out.reference?.category || 'Auto'}) to RefVault.`;
     statusEl.style.color = '#68a377';
   } catch (err) {
     statusEl.textContent = err.message || 'Capture failed.';
     statusEl.style.color = '#e67c73';
+  } finally {
+    setBusy(false);
   }
 });
 

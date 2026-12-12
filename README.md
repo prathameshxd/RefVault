@@ -7,7 +7,7 @@ RefVault keeps your Behance, Dribbble, Pinterest, and desktop UI screenshots org
 - **Zero-Credit Local Color DNA & Metadata**: Automatically extracts top 6 perceptual hex swatches, light/dark surface mode, and viewport classification (`mobile`, `desktop`, `component`).
 - **Windows Screenshots Inbox**: Auto-detects your Windows Screenshots folder so you can review and move keepers straight into a workspace.
 - **Claude MCP Server (`server/mcp.ts`)**: Exposes `list_workspaces`, `get_workspace_brief`, `search_references`, `get_reference_visual`, and `save_design_analysis` so Claude reads lightweight text specs first and caches its own UI breakdown to save image credits.
-- **Chrome/Edge Capture Extension (`extension/`)**: Right-click any image or click the toolbar popup on Behance, Dribbble, or Pinterest to capture into RefVault with source URL auto-attached.
+- **Chrome / Brave / Edge Capture Extension (`extension/`)**: Right-click any image or click the toolbar popup on Behance, Dribbble, or Pinterest to capture into RefVault with source URL auto-attached.
 
 ## Quick Start
 ```powershell
@@ -32,8 +32,8 @@ For live development with hot reload:
 npm run dev
 ```
 
-## Connecting Claude Desktop / Claude Code via MCP
-Open **Share with Claude** in the top bar of RefVault and click **Copy Config**, or use:
+## Connecting Claude / Cursor / Any AI via MCP
+Open **Connect AI** in the top bar of RefVault and click **Copy Config**, or use:
 ```json
 {
   "mcpServers": {

@@ -250,7 +250,7 @@ export function ShareModal({ workspace, onClose, onToast }: ShareModalProps) {
           {tab === 'extension' && (
             <div className="step-list">
               <div className="modal-well">
-                <div className="step-title">Chrome / Edge Extension</div>
+                <div className="step-title">Chrome / Brave / Edge Extension</div>
                 <ol
                   style={{
                     margin: 0,
@@ -261,7 +261,8 @@ export function ShareModal({ workspace, onClose, onToast }: ShareModalProps) {
                   }}
                 >
                   <li>
-                    Open <code>chrome://extensions</code> or <code>edge://extensions</code>
+                    Open <code>chrome://extensions</code>, <code>brave://extensions</code>, or{' '}
+                    <code>edge://extensions</code>
                   </li>
                   <li>Turn on Developer mode</li>
                   <li>

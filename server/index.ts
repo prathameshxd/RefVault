@@ -39,6 +39,12 @@ ensureVaultDirs();
 const app = express();
 const PORT = Number(process.env.PORT || 4321);
 
+app.use((req, res, next) => {
+  if (req.headers['access-control-request-private-network']) {
+    res.setHeader('Access-Control-Allow-Private-Network', 'true');
+  }
+  next();
+});
 app.use(cors());
 app.use(express.json({ limit: '25mb' }));
 
@@ -48,6 +54,43 @@ app.use('/vault', express.static(VAULT_DIR, { maxAge: '7d' }));
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 25 * 1024 * 1024 },
+});
+
+// Live Server-Sent Events (SSE) for instant UI updates on extension/external captures
+const sseClients = new Set<express.Response>();
+
+function broadcastVaultEvent(reason: string, extra?: Record<string, unknown>): void {
+  const payload = JSON.stringify({ reason, at: Date.now(), ...extra });
+  for (const client of sseClients) {
+    try {
+      client.write(`event: vault-updated\ndata: ${payload}\n\n`);
+    } catch {
+      sseClients.delete(client);
+    }
+  }
+}
+
+app.get('/api/events', (req, res) => {
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Connection', 'keep-alive');
+  res.flushHeaders?.();
+  res.write(`event: connected\ndata: ${JSON.stringify({ ok: true })}\n\n`);
+  sseClients.add(res);
+
+  const heartbeat = setInterval(() => {
+    try {
+      res.write(': ping\n\n');
+    } catch {
+      clearInterval(heartbeat);
+      sseClients.delete(res);
+    }
+  }, 25000);
+
+  req.on('close', () => {
+    clearInterval(heartbeat);
+    sseClients.delete(res);
+  });
 });
 
 function parseTags(raw: unknown): string[] {
@@ -114,6 +157,7 @@ app.post('/api/workspaces', (req, res) => {
     return;
   }
   const ws = createWorkspace({ name, description, designDirection, accentColor });
+  broadcastVaultEvent('workspace', { id: ws.id });
   res.status(201).json({ workspace: ws });
 });
 
@@ -123,6 +167,7 @@ app.patch('/api/workspaces/:id', (req, res) => {
     res.status(404).json({ error: 'Workspace not found.' });
     return;
   }
+  broadcastVaultEvent('workspace', { id: ws.id });
   res.json({ workspace: ws });
 });
 
@@ -133,6 +178,7 @@ app.delete('/api/workspaces/:id', (req, res) => {
       res.status(404).json({ error: 'Workspace not found.' });
       return;
     }
+    broadcastVaultEvent('workspace', { id: req.params.id });
     res.json({ ok: true });
   } catch (err) {
     res.status(400).json({ error: err instanceof Error ? err.message : 'Delete failed.' });
@@ -215,6 +261,7 @@ app.post('/api/references/upload', upload.array('files', 20), async (req, res) =
       created.push(item);
     }
 
+    broadcastVaultEvent('upload', { count: created.length });
     res.status(201).json({ references: created });
   } catch (err) {
     res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to upload image.' });
@@ -309,6 +356,7 @@ app.post('/api/references/capture', async (req, res) => {
       aiAnalysis: null,
     });
 
+    broadcastVaultEvent('capture', { id: item.id, category: item.category });
     res.status(201).json({ reference: item });
   } catch (err) {
     res.status(500).json({ error: err instanceof Error ? err.message : 'Capture failed.' });
@@ -332,6 +380,7 @@ app.patch('/api/references/:id', (req, res) => {
     res.status(404).json({ error: 'Reference not found.' });
     return;
   }
+  broadcastVaultEvent('update', { id: updated.id });
   res.json({ reference: updated });
 });
 
@@ -342,6 +391,7 @@ app.delete('/api/references/:id', (req, res) => {
     return;
   }
   deleteStoredFiles(removed);
+  broadcastVaultEvent('delete', { id: req.params.id });
   res.json({ ok: true });
 });
 
@@ -355,6 +405,7 @@ app.post('/api/references/:id/analyze', async (req, res) => {
     }
     const analysis = await analyzeReferenceWithAI(ref);
     const updated = updateReference(ref.id, { aiAnalysis: analysis });
+    broadcastVaultEvent('analyze', { id: ref.id });
     res.json({ reference: updated });
   } catch (err) {
     res.status(400).json({ error: err instanceof Error ? err.message : 'AI analysis failed.' });
@@ -437,6 +488,7 @@ app.post('/api/screenshots/import', async (req, res) => {
       imported.push(item);
     }
 
+    broadcastVaultEvent('import', { count: imported.length });
     res.status(201).json({ imported });
   } catch (err) {
     res.status(500).json({ error: err instanceof Error ? err.message : 'Screenshot import failed.' });
@@ -530,6 +582,9 @@ app.post('/api/references/auto-classify', async (req, res) => {
   try {
     const onlyOther = req.body?.all ? false : true;
     const updated = await autoClassifyVaultReferences(onlyOther);
+    if (updated > 0) {
+      broadcastVaultEvent('auto-classify', { updated });
+    }
     res.json({ updated });
   } catch (err) {
     res.status(500).json({ error: err instanceof Error ? err.message : 'Auto-classify failed.' });

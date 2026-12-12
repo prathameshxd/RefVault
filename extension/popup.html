@@ -4,99 +4,141 @@
     <meta charset="UTF-8" />
     <title>RefVault Capture</title>
     <style>
+      * {
+        box-sizing: border-box;
+      }
       body {
         width: 320px;
         margin: 0;
-        padding: 14px;
-        background: #0d0e11;
-        color: #f2efe9;
-        font-family: system-ui, -apple-system, sans-serif;
+        padding: 16px;
+        background: #0b0a09;
+        color: #eceae6;
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
         font-size: 13px;
+        line-height: 1.45;
       }
       h1 {
         font-size: 16px;
-        margin: 0 0 10px;
+        font-weight: 600;
+        margin: 0 0 12px;
         display: flex;
         justify-content: space-between;
         align-items: center;
       }
       .pill {
-        font-size: 10px;
+        font-size: 11px;
+        font-weight: 500;
         color: #e06d44;
-        background: rgba(224, 109, 68, 0.14);
-        padding: 2px 7px;
+        background: rgba(224, 109, 68, 0.16);
+        padding: 2px 8px;
         border-radius: 999px;
       }
       label {
         display: block;
-        font-size: 11px;
-        color: #96948e;
-        margin: 8px 0 4px;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
+        font-size: 12px;
+        font-weight: 600;
+        color: #b3b0aa;
+        margin: 10px 0 4px;
       }
       input,
       select,
       textarea {
         width: 100%;
-        box-sizing: border-box;
-        background: #14161b;
-        color: #f2efe9;
-        border: 1px solid rgba(242, 239, 233, 0.14);
+        background: #151412;
+        color: #eceae6;
+        border: 1px solid #35322e;
         border-radius: 8px;
-        padding: 7px 9px;
-        font-size: 12.5px;
+        padding: 8px 10px;
+        font-size: 13px;
+        font-family: inherit;
+        outline: 2px solid transparent;
+        outline-offset: -2px;
+      }
+      input:focus-visible,
+      select:focus-visible,
+      textarea:focus-visible {
+        outline-color: #e06d44;
       }
       textarea {
-        min-height: 54px;
+        min-height: 56px;
         resize: vertical;
+      }
+      .row-2 {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
       }
       .actions {
         display: flex;
         flex-direction: column;
-        gap: 7px;
-        margin-top: 12px;
+        gap: 8px;
+        margin-top: 14px;
       }
       button {
-        border: 1px solid rgba(242, 239, 233, 0.18);
-        background: #1b1e25;
-        color: #f2efe9;
+        border: 1px solid #35322e;
+        background: transparent;
+        color: #eceae6;
         border-radius: 8px;
-        padding: 8px 10px;
-        font-size: 12.5px;
-        font-weight: 600;
+        padding: 9px 12px;
+        font-size: 13px;
+        font-weight: 500;
+        font-family: inherit;
         cursor: pointer;
+      }
+      button:hover:not(:disabled) {
+        background: #1f1d1a;
+      }
+      button:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
       }
       button.primary {
         background: #e06d44;
         border-color: #e06d44;
-        color: #fff;
+        color: #140f0c;
+        font-weight: 600;
+      }
+      button.primary:hover:not(:disabled) {
+        background: #eb7c54;
+        border-color: #eb7c54;
       }
       #status {
         margin-top: 10px;
+        min-height: 18px;
         font-size: 12px;
-        color: #a29f98;
+        color: #b3b0aa;
       }
     </style>
   </head>
   <body>
     <h1>RefVault <span class="pill">Capture</span></h1>
 
-    <label>Workspace</label>
-    <select id="workspace"></select>
+    <div class="row-2">
+      <div>
+        <label for="workspace">Workspace</label>
+        <select id="workspace"></select>
+      </div>
+      <div>
+        <label for="category">Category</label>
+        <select id="category">
+          <option value="auto">Auto-detect</option>
+          <option value="Landing">Landing</option>
+          <option value="SaaS">SaaS</option>
+          <option value="Case Study">Case Study</option>
+          <option value="Other">Other</option>
+        </select>
+      </div>
+    </div>
 
-    <label>Title</label>
-    <input id="title" placeholder="Page title..." />
+    <label for="tags">Tags (comma separated)</label>
+    <input id="tags" placeholder="behance, case-study, hero" />
 
-    <label>Tags (comma separated)</label>
-    <input id="tags" placeholder="hero, editorial, dark-ui" />
-
-    <label>What to Borrow</label>
-    <textarea id="borrow" placeholder="Typography contrast, card spacing..."></textarea>
+    <label for="borrow">What to borrow</label>
+    <textarea id="borrow" placeholder="Layout rhythm, type contrast, spacing..."></textarea>
 
     <div class="actions">
-      <button id="capture-tab" class="primary">Capture Visible Screenshot</button>
-      <button id="capture-hero">Grab Largest Image on Page</button>
+      <button id="capture-tab" type="button" class="primary">Capture Visible Screenshot</button>
+      <button id="capture-hero" type="button">Grab Largest Image on Page</button>
     </div>
 
     <div id="status"></div>

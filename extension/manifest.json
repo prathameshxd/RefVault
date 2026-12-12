@@ -1,15 +1,28 @@
 {
   "manifest_version": 3,
   "name": "RefVault Capture",
-  "version": "1.0.0",
-  "description": "Save design references & screenshots from Behance, Dribbble, and Pinterest straight into your local RefVault.",
+  "version": "1.1.0",
+  "description": "Save design references and screenshots from Behance, Dribbble, and Pinterest straight into RefVault (Chrome, Brave, Edge).",
   "permissions": ["activeTab", "contextMenus", "scripting"],
-  "host_permissions": ["http://localhost:4321/*"],
+  "host_permissions": [
+    "http://localhost:4321/*",
+    "http://127.0.0.1:4321/*"
+  ],
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
   "background": {
     "service_worker": "background.js"
   },
   "action": {
     "default_popup": "popup.html",
-    "default_title": "Save to RefVault"
+    "default_title": "Save to RefVault",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
   }
 }

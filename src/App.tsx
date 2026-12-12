@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type DragEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import {
   CheckCircle2,
   FolderPlus,
@@ -164,6 +164,51 @@ export default function App() {
       loadReferences();
     }
   }, [activeView, loadReferences]);
+
+  // Live updates via SSE (extension captures appear instantly without refresh) + focus sync
+  const syncAllRef = useRef<() => void>(() => {});
+  syncAllRef.current = () => {
+    loadWorkspaces();
+    if (activeView === 'inbox') {
+      loadScreenshots();
+    } else {
+      loadReferences();
+    }
+  };
+
+  useEffect(() => {
+    const triggerSync = () => syncAllRef.current();
+
+    const es = new EventSource('/api/events');
+    es.addEventListener('vault-updated', (event) => {
+      triggerSync();
+      try {
+        const data = JSON.parse((event as MessageEvent<string>).data) as {
+          reason?: string;
+          category?: string;
+        };
+        if (data.reason === 'capture') {
+          toast(`Captured (${data.category || 'Auto'}) from browser extension.`);
+        }
+      } catch {
+        // ignore parse errors
+      }
+    });
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        triggerSync();
+      }
+    };
+    window.addEventListener('focus', triggerSync);
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      es.close();
+      window.removeEventListener('focus', triggerSync);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [toast]);
 
   const targetUploadWorkspaceId = useMemo(() => {
     if (activeView !== 'all' && activeView !== 'inbox') return activeView;
