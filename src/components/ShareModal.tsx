@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Check, Code2, Copy, Download, Globe, Puzzle, Sparkles, X } from 'lucide-react';
+import { useEscapeToClose } from '../useEscapeToClose';
 import { api } from '../api';
 import type { HealthInfo, Workspace } from '../types';
 
@@ -12,6 +13,7 @@ interface ShareModalProps {
 type TargetTab = 'claude' | 'ide' | 'web' | 'extension';
 
 export function ShareModal({ workspace, onClose, onToast }: ShareModalProps) {
+  const backdropRef = useEscapeToClose(onClose);
   const [tab, setTab] = useState<TargetTab>('claude');
   const [briefMd, setBriefMd] = useState('Loading workspace brief...');
   const [health, setHealth] = useState<HealthInfo | null>(null);
@@ -54,7 +56,7 @@ export function ShareModal({ workspace, onClose, onToast }: ShareModalProps) {
   const bookmarkletHref = `javascript:(function(){const imgs=Array.from(document.querySelectorAll('img')).filter(i=>i.naturalWidth>=260&&i.naturalHeight>=180).sort((a,b)=>(b.naturalWidth*b.naturalHeight)-(a.naturalWidth*a.naturalHeight));if(!imgs.length){alert('RefVault: No large reference image found on this page.');return;}const imgUrl=imgs[0].currentSrc||imgs[0].src;fetch('http://localhost:4321/api/references/capture',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({imageUrl:imgUrl,sourceUrl:location.href,title:document.title,workspaceId:'auto'})}).then(r=>r.json()).then(d=>{if(d.error)alert('RefVault error: '+d.error);else alert('Saved to RefVault!');}).catch(()=>alert('Start RefVault locally on localhost:4321 first.'));})();`;
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div className="modal-backdrop" ref={backdropRef} onClick={onClose}>
       <div className="modal-card wide" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <div>

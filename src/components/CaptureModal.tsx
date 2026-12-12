@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { ImagePlus, Link2, Upload, X } from 'lucide-react';
+import { useEscapeToClose } from '../useEscapeToClose';
 import { api } from '../api';
 import type { ReferenceCategory, ReferenceItem, SourcePlatform, Workspace } from '../types';
 
@@ -26,6 +27,7 @@ export function CaptureModal({
   onCaptured,
   onToast,
 }: CaptureModalProps) {
+  const backdropRef = useEscapeToClose(onClose);
   const defaultWs =
     activeWorkspaceId !== 'all' && activeWorkspaceId !== 'inbox' ? activeWorkspaceId : 'auto';
 
@@ -89,7 +91,7 @@ export function CaptureModal({
   }
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div className="modal-backdrop" ref={backdropRef} onClick={onClose}>
       <div className="modal-card" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <h2 className="modal-title">Add Design Reference</h2>

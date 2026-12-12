@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Copy, ExternalLink, Sparkles, Trash2, X } from 'lucide-react';
+import { useEscapeToClose } from '../useEscapeToClose';
 import { api } from '../api';
 import type { ReferenceCategory, ReferenceItem, SourcePlatform, Workspace } from '../types';
 
@@ -28,6 +29,7 @@ export function ReferenceInspectorModal({
   onDeleted,
   onToast,
 }: ReferenceInspectorModalProps) {
+  const backdropRef = useEscapeToClose(onClose);
   const [panelTab, setPanelTab] = useState<'overview' | 'details'>('overview');
   const [title, setTitle] = useState(reference.title);
   const [workspaceId, setWorkspaceId] = useState(reference.workspaceId);
@@ -98,7 +100,7 @@ export function ReferenceInspectorModal({
   }
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div className="modal-backdrop" ref={backdropRef} onClick={onClose}>
       <div className="modal-card wide" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-xs)', flexWrap: 'wrap' }}>

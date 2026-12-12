@@ -1084,3 +1084,44 @@
   font-weight: 500;
   z-index: var(--z-toast);
 }
+
+/* Small screens: let the top bar wrap instead of squeezing the title to one letter per line. */
+@media (max-width: 560px) {
+  .topbar {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: var(--space-sm);
+  }
+
+  .topbar > div:first-child {
+    width: 100%;
+  }
+
+  .workspace-header-info {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .workspace-title {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .workspace-subtitle {
+    white-space: normal;
+  }
+
+  .topbar-actions {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .topbar-actions .btn {
+    flex: 1 1 auto;
+  }
+
+  .segmented-tabs {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+}

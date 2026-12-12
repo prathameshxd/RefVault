@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { FolderOpen, KeyRound, Save, X } from 'lucide-react';
+import { useEscapeToClose } from '../useEscapeToClose';
 import { api } from '../api';
 import type { AppSettings } from '../types';
 
@@ -10,6 +11,7 @@ interface SettingsModalProps {
 }
 
 export function SettingsModal({ onClose, onSaved, onToast }: SettingsModalProps) {
+  const backdropRef = useEscapeToClose(onClose);
   const [screenshotsDir, setScreenshotsDir] = useState('');
   const [deleteAfter, setDeleteAfter] = useState(false);
   const [aiProvider, setAiProvider] = useState<AppSettings['aiProvider']>('none');
@@ -53,7 +55,7 @@ export function SettingsModal({ onClose, onSaved, onToast }: SettingsModalProps)
   }
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div className="modal-backdrop" ref={backdropRef} onClick={onClose}>
       <div className="modal-card" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <h2 className="modal-title">Vault Settings</h2>

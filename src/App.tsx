@@ -21,6 +21,7 @@ import { CaptureModal } from './components/CaptureModal';
 import { ReferenceInspectorModal } from './components/ReferenceInspectorModal';
 import { SettingsModal } from './components/SettingsModal';
 import { ShareModal } from './components/ShareModal';
+import { useEscapeToClose } from './useEscapeToClose';
 import type { ReferenceCategory, ReferenceItem, ScreenshotInboxItem, Workspace } from './types';
 
 const CATEGORY_TABS: Array<{ value: 'all' | ReferenceCategory; label: string }> = [
@@ -75,6 +76,7 @@ export default function App() {
   const [showShare, setShowShare] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showNewWorkspace, setShowNewWorkspace] = useState(false);
+  const newWorkspaceRef = useEscapeToClose(() => setShowNewWorkspace(false));
   const [newWsName, setNewWsName] = useState('');
   const [newWsDirection, setNewWsDirection] = useState('');
 
@@ -866,7 +868,7 @@ export default function App() {
 
       {/* New Workspace Modal */}
       {showNewWorkspace && (
-        <div className="modal-backdrop" onClick={() => setShowNewWorkspace(false)}>
+        <div className="modal-backdrop" ref={newWorkspaceRef} onClick={() => setShowNewWorkspace(false)}>
           <div className="modal-card" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <h2 className="modal-title">New Workspace</h2>
