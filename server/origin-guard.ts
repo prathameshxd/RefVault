@@ -11,6 +11,28 @@ import type { RequestHandler } from 'express';
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 
+/** True when a Host header names this computer (any port). */
+export function isLocalHost(host: string | undefined): boolean {
+  if (!host) return true;
+  try {
+    return LOCAL_HOSTS.has(new URL(`http://${host}`).hostname);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Blocks DNS rebinding: a website that points its own domain at 127.0.0.1 makes the browser
+ * treat this server as same-origin, but the Host header still carries that domain.
+ */
+const blockForeignHosts: RequestHandler = (req, res, next) => {
+  if (!isLocalHost(req.get('host'))) {
+    res.status(403).json({ error: 'Host not allowed.' });
+    return;
+  }
+  next();
+};
+
 export function isAllowedOrigin(origin: string | undefined): boolean {
   if (!origin) return true;
   if (origin.startsWith('chrome-extension://')) return true;
@@ -49,4 +71,4 @@ const blockForeignWrites: RequestHandler = (req, res, next) => {
   next();
 };
 
-export const originGuard: RequestHandler[] = [privateNetworkAccess, corsForAllowed, blockForeignWrites];
+export const originGuard: RequestHandler[] = [blockForeignHosts, privateNetworkAccess, corsForAllowed, blockForeignWrites];

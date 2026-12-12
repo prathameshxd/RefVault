@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import express from 'express';
 import multer from 'multer';
@@ -43,7 +44,11 @@ app.use(originGuard); // only the app, local dev servers and the capture extensi
 app.use(express.json({ limit: '25mb' }));
 
 // Serve vaulted images (originals, thumbs, ai-optimized webp)
-app.use('/vault', express.static(VAULT_DIR, { maxAge: '7d' }));
+// Serve only the image folders. The rest of the vault (the database with your settings and
+// AI key, and anything else stored there) is never served over HTTP.
+for (const folder of ['originals', 'thumbs', 'ai']) {
+  app.use(`/vault/${folder}`, express.static(path.join(VAULT_DIR, folder), { maxAge: '7d', index: false, dotfiles: 'deny' }));
+}
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -608,7 +613,19 @@ if (fs.existsSync(distDir)) {
   });
 }
 
-app.listen(PORT, () => {
+// Listen on this computer only (IPv4 and IPv6 loopback), never on the local network.
+function listenOn(host: string, onListening?: () => void): void {
+  const server = http.createServer(app);
+  server.on('error', (err: NodeJS.ErrnoException) => {
+    // A machine without IPv6 has no ::1; IPv4 alone is enough.
+    if (host === '::1' && (err.code === 'EADDRNOTAVAIL' || err.code === 'EAFNOSUPPORT')) return;
+    throw err;
+  });
+  server.listen(PORT, host, onListening);
+}
+
+listenOn('::1');
+listenOn('127.0.0.1', () => {
   console.log(`RefVault API server running at http://localhost:${PORT}`);
   console.log(`Vault storage: ${VAULT_DIR}`);
   const rawSettings = getRawSettings();
