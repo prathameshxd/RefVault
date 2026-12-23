@@ -1,16 +1,11 @@
-import { useState, type FormEvent } from 'react';
-import { ImagePlus, Link2, Upload, X } from 'lucide-react';
-import { useEscapeToClose } from '../useEscapeToClose';
+import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent } from 'react';
+import { ChevronDown, ImagePlus, Link2, Puzzle, X } from 'lucide-react';
+import { SpotIcon } from './SpotIcon';
 import { api } from '../api';
+import { DialogFrame } from '../ui/DialogFrame';
 import type { ReferenceCategory, ReferenceItem, SourcePlatform, Workspace } from '../types';
 
-const CATEGORY_OPTIONS: Array<'auto' | ReferenceCategory> = [
-  'auto',
-  'Landing',
-  'SaaS',
-  'Case Study',
-  'Other',
-];
+const CATEGORY_OPTIONS: Array<'auto' | ReferenceCategory> = ['auto', 'Landing', 'SaaS', 'Case Study', 'Other'];
 
 interface CaptureModalProps {
   workspaces: Workspace[];
@@ -20,38 +15,67 @@ interface CaptureModalProps {
   onToast: (msg: string) => void;
 }
 
-export function CaptureModal({
-  workspaces,
-  activeWorkspaceId,
-  onClose,
-  onCaptured,
-  onToast,
-}: CaptureModalProps) {
-  const backdropRef = useEscapeToClose(onClose);
-  const defaultWs =
-    activeWorkspaceId !== 'all' && activeWorkspaceId !== 'inbox' ? activeWorkspaceId : 'auto';
+function looksLikeUrl(value: string): boolean {
+  return /^https?:\/\/\S+\.\S+/i.test(value.trim());
+}
 
-  const [mode, setMode] = useState<'files' | 'url'>('files');
+/** Add reference: drop, browse or paste images, or paste one image link. Extras stay folded. */
+export function CaptureModal({ workspaces, activeWorkspaceId, onClose, onCaptured, onToast }: CaptureModalProps) {
+  const defaultWs = activeWorkspaceId !== 'all' && activeWorkspaceId !== 'inbox' ? activeWorkspaceId : 'auto';
+  const inputRef = useRef<HTMLInputElement | null>(null);
   const [files, setFiles] = useState<File[]>([]);
+  const [dragging, setDragging] = useState(false);
   const [imageUrl, setImageUrl] = useState('');
-  const [sourceUrl, setSourceUrl] = useState('');
+  const [urlPreviewOk, setUrlPreviewOk] = useState(true);
   const [workspaceId, setWorkspaceId] = useState(defaultWs);
-  const [sourcePlatform, setSourcePlatform] = useState<SourcePlatform>('dribbble');
+  const [sourcePlatform, setSourcePlatform] = useState<SourcePlatform>('web');
+  const [sourceUrl, setSourceUrl] = useState('');
   const [category, setCategory] = useState<'auto' | ReferenceCategory>('auto');
   const [tags, setTags] = useState('');
   const [whatToBorrow, setWhatToBorrow] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const previews = useMemo(() => files.map((f) => ({ file: f, url: URL.createObjectURL(f) })), [files]);
+  useEffect(() => () => previews.forEach((p) => URL.revokeObjectURL(p.url)), [previews]);
+
+  const hasUrl = looksLikeUrl(imageUrl);
+  const count = files.length + (hasUrl && files.length === 0 ? 1 : 0);
+
+  function addFiles(list: FileList | File[]) {
+    const images = Array.from(list).filter((f) => f.type.startsWith('image/'));
+    if (images.length === 0) {
+      setError('Those files are not images. Use PNG, JPG, WebP or GIF.');
+      return;
+    }
+    setError(null);
+    setFiles((prev) => [...prev, ...images]);
+  }
+
+  function onDrop(e: DragEvent) {
+    e.preventDefault();
+    setDragging(false);
+    if (e.dataTransfer.files.length) addFiles(e.dataTransfer.files);
+  }
+
+  function onPaste(e: ClipboardEvent) {
+    const pasted = Array.from(e.clipboardData.files);
+    if (pasted.length) {
+      e.preventDefault();
+      addFiles(pasted);
+    }
+  }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    if (files.length === 0 && !hasUrl) {
+      setError('Add an image, or paste a link to one.');
+      return;
+    }
     setSubmitting(true);
+    setError(null);
     try {
-      if (mode === 'files') {
-        if (files.length === 0) {
-          onToast('Pick at least one image file first.');
-          setSubmitting(false);
-          return;
-        }
+      if (files.length > 0) {
         const fd = new FormData();
         for (const f of files) fd.append('files', f);
         fd.append('workspaceId', workspaceId);
@@ -62,15 +86,8 @@ export function CaptureModal({
         if (whatToBorrow.trim()) fd.append('whatToBorrow', whatToBorrow.trim());
         const res = await api.uploadFiles(fd);
         onCaptured(res.references);
-        const cats = Array.from(new Set(res.references.map((r) => r.category))).join(', ');
-        onToast(`Saved ${res.references.length} reference(s) (${cats}).`);
-        onClose();
+        onToast(`Saved ${res.references.length} ${res.references.length === 1 ? 'reference' : 'references'}.`);
       } else {
-        if (!imageUrl.trim()) {
-          onToast('Paste a direct image URL.');
-          setSubmitting(false);
-          return;
-        }
         const res = await api.captureJson({
           imageUrl: imageUrl.trim(),
           sourceUrl: sourceUrl.trim() || imageUrl.trim(),
@@ -80,180 +97,196 @@ export function CaptureModal({
           whatToBorrow,
         });
         onCaptured([res.reference]);
-        onToast(`Saved reference (${res.reference.category}).`);
-        onClose();
+        onToast('Saved 1 reference.');
       }
+      onClose();
     } catch (err) {
-      onToast(err instanceof Error ? err.message : 'Capture failed.');
-    } finally {
+      setError(err instanceof Error ? err.message : "Couldn't save. Try again.");
       setSubmitting(false);
     }
   }
 
   return (
-    <div className="modal-backdrop" ref={backdropRef} onClick={onClose}>
-      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header">
-          <h2 className="modal-title">Add Design Reference</h2>
-          <button type="button" className="btn btn-ghost btn-icon" onClick={onClose} aria-label="Close">
-            <X size={18} aria-hidden="true" />
-          </button>
-        </div>
+    <DialogFrame title="Add reference" onClose={onClose}>
+      <form onSubmit={handleSubmit} onPaste={onPaste}>
+        <div className="modal-body capture">
+          <div
+            className={`dropzone${dragging ? ' is-dragging' : ''}${files.length ? ' has-files' : ''}`}
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragging(true);
+            }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={onDrop}
+          >
+            {files.length === 0 ? (
+              <button type="button" className="dropzone-empty" onClick={() => inputRef.current?.click()}>
+                <span className="dropzone-icon" aria-hidden="true">
+                  <SpotIcon name="frame" size={44} />
+                </span>
+                <span className="dropzone-title">Drop images here</span>
+                <span className="dropzone-sub">
+                  or <span className="dropzone-link">browse</span>, or paste with <kbd className="kbd">Ctrl V</kbd>
+                </span>
+              </button>
+            ) : (
+              <ul className="dropzone-thumbs" aria-label="Images to save">
+                {previews.map((p, i) => (
+                  <li key={p.url} className="dropzone-thumb">
+                    <img src={p.url} alt={p.file.name} />
+                    <button
+                      type="button"
+                      className="dropzone-remove"
+                      aria-label={`Remove ${p.file.name}`}
+                      onClick={() => setFiles((prev) => prev.filter((_, j) => j !== i))}
+                    >
+                      <X size={12} aria-hidden="true" />
+                    </button>
+                  </li>
+                ))}
+                <li>
+                  <button type="button" className="dropzone-more" onClick={() => inputRef.current?.click()} aria-label="Add more images">
+                    <ImagePlus size={18} aria-hidden="true" />
+                  </button>
+                </li>
+              </ul>
+            )}
+            <input
+              ref={inputRef}
+              type="file"
+              accept="image/*"
+              multiple
+              hidden
+              onChange={(e) => {
+                if (e.target.files) addFiles(e.target.files);
+                e.target.value = '';
+              }}
+            />
+          </div>
 
-        <form onSubmit={handleSubmit}>
-          <div className="modal-body">
-            <div className="tabs" role="tablist" aria-label="Capture method">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={mode === 'files'}
-                className={`tab-btn ${mode === 'files' ? 'active' : ''}`}
-                onClick={() => setMode('files')}
-              >
-                <Upload size={14} aria-hidden="true" />
-                Upload Files
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={mode === 'url'}
-                className={`tab-btn ${mode === 'url' ? 'active' : ''}`}
-                onClick={() => setMode('url')}
-              >
-                <Link2 size={14} aria-hidden="true" />
-                Image URL
-              </button>
+          {files.length === 0 && (
+            <div className="capture-url">
+              <Link2 size={15} aria-hidden="true" />
+              <input
+                className="capture-url-input"
+                aria-label="Image link"
+                placeholder="Or paste an image link"
+                value={imageUrl}
+                onChange={(e) => {
+                  setImageUrl(e.target.value);
+                  setUrlPreviewOk(true);
+                }}
+              />
+              {hasUrl && urlPreviewOk && (
+                <img className="capture-url-preview" src={imageUrl.trim()} alt="" onError={() => setUrlPreviewOk(false)} />
+              )}
             </div>
+          )}
 
-            {mode === 'files' ? (
-              <div>
-                <label className="field-label" htmlFor="cap-files">
-                  Images (or press Ctrl+V anywhere in RefVault)
-                </label>
-                <input
-                  id="cap-files"
-                  type="file"
-                  accept="image/*"
-                  multiple
-                  className="input"
-                  onChange={(e) => setFiles(Array.from(e.target.files || []))}
-                />
-                <div className="field-helper">
-                  {files.length > 0
-                    ? `${files.length} file(s) ready, auto-filtered on save.`
-                    : 'PNG, JPG, or WebP.'}
+          <div className="capture-dest">
+            <label className="field-label" htmlFor="cap-ws">
+              Save to
+            </label>
+            <select id="cap-ws" className="select" value={workspaceId} onChange={(e) => setWorkspaceId(e.target.value)}>
+              <option value="auto">Sort automatically</option>
+              {workspaces.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <details className="capture-more">
+            <summary>
+              Add details <span className="capture-more-hint">source, tags, notes</span>
+              <ChevronDown size={14} aria-hidden="true" />
+            </summary>
+            <div className="capture-more-body">
+              <div className="field-row-2">
+                <div>
+                  <label className="field-label" htmlFor="cap-src-url">
+                    Source link
+                  </label>
+                  <input id="cap-src-url" className="input" placeholder="https://dribbble.com/shots/…" value={sourceUrl} onChange={(e) => setSourceUrl(e.target.value)} />
+                </div>
+                <div>
+                  <label className="field-label" htmlFor="cap-source">
+                    Found on
+                  </label>
+                  <select id="cap-source" className="select" value={sourcePlatform} onChange={(e) => setSourcePlatform(e.target.value as SourcePlatform)}>
+                    <option value="web">The web</option>
+                    <option value="dribbble">Dribbble</option>
+                    <option value="behance">Behance</option>
+                    <option value="pinterest">Pinterest</option>
+                    <option value="screenshot">Screenshot</option>
+                    <option value="clipboard">Clipboard</option>
+                  </select>
                 </div>
               </div>
-            ) : (
-              <div>
-                <label className="field-label" htmlFor="cap-url">Direct Image URL</label>
-                <input
-                  id="cap-url"
-                  className="input"
-                  placeholder="https://cdn.dribbble.com/..."
-                  value={imageUrl}
-                  onChange={(e) => setImageUrl(e.target.value)}
-                />
-              </div>
-            )}
-
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-sm)' }}>
-              <div>
-                <label className="field-label" htmlFor="cap-ws">Workspace</label>
-                <select
-                  id="cap-ws"
-                  className="select"
-                  value={workspaceId}
-                  onChange={(e) => setWorkspaceId(e.target.value)}
-                >
-                  <option value="auto">Auto-sort by category</option>
-                  {workspaces.map((w) => (
-                    <option key={w.id} value={w.id}>
-                      {w.name}
-                    </option>
-                  ))}
-                </select>
+              <div className="field-row-2">
+                <div>
+                  <label className="field-label" htmlFor="cap-tags">
+                    Tags
+                  </label>
+                  <input id="cap-tags" className="input" placeholder="bento, pricing, hero" value={tags} onChange={(e) => setTags(e.target.value)} />
+                </div>
+                <div>
+                  <label className="field-label" htmlFor="cap-cat">
+                    Category
+                  </label>
+                  <select id="cap-cat" className="select" value={category} onChange={(e) => setCategory(e.target.value as 'auto' | ReferenceCategory)}>
+                    {CATEGORY_OPTIONS.map((c) => (
+                      <option key={c} value={c}>
+                        {c === 'auto' ? 'Detect automatically' : c}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
               <div>
-                <label className="field-label" htmlFor="cap-cat">Category</label>
-                <select
-                  id="cap-cat"
-                  className="select"
-                  value={category}
-                  onChange={(e) => setCategory(e.target.value as 'auto' | ReferenceCategory)}
-                >
-                  {CATEGORY_OPTIONS.map((c) => (
-                    <option key={c} value={c}>
-                      {c === 'auto' ? 'Auto-detect (Landing, SaaS, Case Study, Other)' : c}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-sm)' }}>
-              <div>
-                <label className="field-label" htmlFor="cap-source">Source</label>
-                <select
-                  id="cap-source"
-                  className="select"
-                  value={sourcePlatform}
-                  onChange={(e) => setSourcePlatform(e.target.value as SourcePlatform)}
-                >
-                  <option value="dribbble">Dribbble</option>
-                  <option value="behance">Behance</option>
-                  <option value="pinterest">Pinterest</option>
-                  <option value="screenshot">Screenshot</option>
-                  <option value="web">Web</option>
-                  <option value="clipboard">Clipboard</option>
-                </select>
-              </div>
-              <div>
-                <label className="field-label" htmlFor="cap-src-url">Source URL (optional)</label>
-                <input
-                  id="cap-src-url"
-                  className="input"
-                  placeholder="https://dribbble.com/shots/..."
-                  value={sourceUrl}
-                  onChange={(e) => setSourceUrl(e.target.value)}
+                <label className="field-label" htmlFor="cap-borrow">
+                  What to borrow
+                </label>
+                <textarea
+                  id="cap-borrow"
+                  className="textarea"
+                  rows={2}
+                  placeholder="Hairline borders, tight type, compact spacing"
+                  value={whatToBorrow}
+                  onChange={(e) => setWhatToBorrow(e.target.value)}
                 />
               </div>
             </div>
+          </details>
 
-            <div>
-              <label className="field-label" htmlFor="cap-tags">Tags (comma separated)</label>
-              <input
-                id="cap-tags"
-                className="input"
-                placeholder="bento, pricing, hero"
-                value={tags}
-                onChange={(e) => setTags(e.target.value)}
-              />
-            </div>
+          {error && (
+            <p className="form-error" role="alert">
+              {error}
+            </p>
+          )}
+        </div>
 
-            <div>
-              <label className="field-label" htmlFor="cap-borrow">What to borrow (optional)</label>
-              <textarea
-                id="cap-borrow"
-                className="textarea"
-                placeholder="Hairline card borders, type contrast, compact spacing"
-                value={whatToBorrow}
-                onChange={(e) => setWhatToBorrow(e.target.value)}
-              />
-            </div>
-          </div>
-
-          <div className="modal-footer">
-            <button type="button" className="btn btn-ghost" onClick={onClose}>
-              Cancel
-            </button>
-            <button type="submit" className="btn btn-primary" disabled={submitting}>
-              <ImagePlus size={15} aria-hidden="true" />
-              {submitting ? 'Saving...' : 'Save to Vault'}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+        <div className="modal-footer capture-footer">
+          <details className="capture-ext">
+            <summary>
+              <Puzzle size={14} aria-hidden="true" /> Save from your browser
+            </summary>
+            <ol className="capture-ext-steps">
+              <li>
+                Open <code>chrome://extensions</code> (or Edge, Brave).
+              </li>
+              <li>Turn on Developer mode.</li>
+              <li>
+                Choose Load unpacked and pick the <code>extension</code> folder.
+              </li>
+            </ol>
+          </details>
+          <button type="submit" className="btn btn-primary" disabled={submitting}>
+            {submitting ? 'Saving…' : count > 1 ? `Save ${count} references` : 'Save reference'}
+          </button>
+        </div>
+      </form>
+    </DialogFrame>
   );
 }

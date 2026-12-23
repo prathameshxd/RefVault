@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import sharp from 'sharp';
-import { AI_DIR, ORIGINALS_DIR, THUMBS_DIR, ensureVaultDirs } from './paths.js';
+import { AI_DIR, ORIGINALS_DIR, THUMBS_DIR, VAULT_DIR, ensureVaultDirs } from './paths.js';
 import type { ColorSwatch, ReferenceCategory, SourcePlatform, ThemeMode, ViewportType } from './types.js';
 
 export interface ProcessedImageResult {
@@ -15,6 +15,8 @@ export interface ProcessedImageResult {
   originalPath: string;
   thumbPath: string;
   aiPath: string;
+  placeholderDataUrl: string;
+  placeholderColor: string;
   colors: ColorSwatch[];
   themeMode: ThemeMode;
   viewportType: ViewportType;
@@ -164,6 +166,40 @@ function safeExt(filename: string, format?: string): string {
   return '.png';
 }
 
+export async function buildPlaceholderData(
+  inputBuffer: Buffer,
+  fallbackHex?: string,
+): Promise<{ placeholderDataUrl: string; placeholderColor: string }> {
+  const thumbBuf = await sharp(inputBuffer, { failOn: 'none' })
+    .rotate()
+    .resize({ width: 16, withoutEnlargement: true })
+    .webp({ quality: 60 })
+    .toBuffer();
+  const placeholderDataUrl = `data:image/webp;base64,${thumbBuf.toString('base64')}`;
+
+  let placeholderColor = fallbackHex || '';
+  if (!placeholderColor) {
+    try {
+      const stats = await sharp(inputBuffer, { failOn: 'none' }).removeAlpha().stats();
+      const d = stats.dominant;
+      placeholderColor = rgbToHex(d.r, d.g, d.b);
+    } catch {
+      placeholderColor = '#1c1b1a';
+    }
+  }
+  return { placeholderDataUrl, placeholderColor };
+}
+
+export async function regenerateThumb800(inputBuffer: Buffer, thumbRelPath: string): Promise<void> {
+  const outPath = path.join(VAULT_DIR, thumbRelPath);
+  await fs.promises.mkdir(path.dirname(outPath), { recursive: true });
+  await sharp(inputBuffer, { failOn: 'none' })
+    .rotate()
+    .resize({ width: 800, withoutEnlargement: true })
+    .webp({ quality: 82 })
+    .toFile(outPath);
+}
+
 export async function processAndStoreImage(
   inputBuffer: Buffer,
   originalFilename: string,
@@ -185,10 +221,10 @@ export async function processAndStoreImage(
   // 1. Persist exact original bytes so cleaning OS Screenshots never loses it
   await fs.promises.writeFile(path.join(ORIGINALS_DIR, `${id}${ext}`), inputBuffer);
 
-  // 2. Generate crisp UI masonry thumbnail (max 560px wide)
+  // 2. Generate crisp UI masonry thumbnail (max 800px wide)
   await sharp(inputBuffer, { failOn: 'none' })
     .rotate()
-    .resize({ width: 560, withoutEnlargement: true })
+    .resize({ width: 800, withoutEnlargement: true })
     .webp({ quality: 82 })
     .toFile(path.join(THUMBS_DIR, `${id}.webp`));
 
@@ -200,8 +236,9 @@ export async function processAndStoreImage(
     .toBuffer();
   await fs.promises.writeFile(path.join(AI_DIR, `${id}.webp`), aiBuffer);
 
-  // 4. Extract color DNA & theme mode locally (0 AI credits)
+  // 4. Extract color DNA, theme mode & 16px blurred placeholder locally (0 AI credits)
   const { colors, themeMode } = await extractDesignColors(inputBuffer);
+  const { placeholderDataUrl, placeholderColor } = await buildPlaceholderData(inputBuffer, colors[0]?.hex);
   const viewportType = classifyViewport(width, height);
 
   return {
@@ -214,6 +251,8 @@ export async function processAndStoreImage(
     originalPath: originalRel,
     thumbPath: thumbRel,
     aiPath: aiRel,
+    placeholderDataUrl,
+    placeholderColor,
     colors,
     themeMode,
     viewportType,

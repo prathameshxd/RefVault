@@ -1,0 +1,402 @@
+/*
+ * RefVault motion system.
+ * - Entrances ease out, exits ease in and run faster (--d-exit).
+ * - Springs (--ease-spring) only for small confirmations: checks, badges, counts.
+ * - Only opacity and transform animate. Nothing loops except the illustrations.
+ * - Everything turns off under prefers-reduced-motion (bottom of the file).
+ */
+
+/* ---------- Pages ---------- */
+
+@keyframes view-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+/* Each place is its own component, so this replays on every navigation. */
+.main-area > .content-scroll,
+.main-area > .page {
+  animation: view-in var(--d-page) var(--ease-out);
+}
+
+/* ---------- Staggered reveals ---------- */
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+.home-main > *,
+.home-aside,
+.project-grid > li,
+.connect-clients > *,
+.connect-step,
+.dropzone-thumb {
+  animation: rise-in var(--d-reveal) var(--ease-out) both;
+}
+
+.home-main > :nth-child(2),
+.project-grid > li:nth-child(2),
+.connect-clients > :nth-child(2),
+.connect-step:nth-child(2) {
+  animation-delay: var(--stagger);
+}
+
+.home-main > :nth-child(3),
+.project-grid > li:nth-child(3),
+.connect-clients > :nth-child(3) {
+  animation-delay: calc(var(--stagger) * 2);
+}
+
+.home-main > :nth-child(4),
+.project-grid > li:nth-child(4) {
+  animation-delay: calc(var(--stagger) * 3);
+}
+
+.home-main > :nth-child(n + 5),
+.project-grid > li:nth-child(n + 5) {
+  animation-delay: calc(var(--stagger) * 4);
+}
+
+.home-aside {
+  animation-delay: calc(var(--stagger) * 3);
+}
+
+/* Empty states: art floats in, then copy */
+.empty-ill-art {
+  animation: rise-in var(--d-reveal) var(--ease-out) both, ill-bob 5s ease-in-out 600ms infinite;
+}
+
+.empty-ill > :not(.empty-ill-art) {
+  animation: rise-in var(--d-reveal) var(--ease-out) both;
+  animation-delay: 80ms;
+}
+
+/* ---------- Dialogs ---------- */
+
+@keyframes backdrop-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes dialog-out {
+  to {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+  }
+}
+
+@keyframes dialog-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+}
+
+.modal-card {
+  animation: dialog-rise 240ms var(--ease-out);
+}
+
+.modal-backdrop.is-closing {
+  animation: backdrop-out var(--d-exit) var(--ease-in) forwards;
+}
+
+.modal-backdrop.is-closing .modal-card {
+  animation: dialog-out var(--d-exit) var(--ease-in) forwards;
+}
+
+/* ---------- Menus and popovers (react-aria sets data-entering / data-exiting) ---------- */
+
+@keyframes pop-out {
+  to {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
+.menu-popover[data-exiting],
+.filter-popover[data-exiting],
+.move-popover[data-exiting] {
+  animation: pop-out 110ms var(--ease-in) forwards;
+}
+
+.menu-popover[data-placement='bottom'],
+.filter-popover[data-placement='bottom'] {
+  transform-origin: top;
+}
+
+.menu-popover[data-placement='top'] {
+  transform-origin: bottom;
+}
+
+/* ---------- Toast ---------- */
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.96);
+  }
+}
+
+@keyframes toast-out {
+  to {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+}
+
+.toast {
+  animation: toast-in 360ms var(--ease-spring);
+}
+
+.toast.is-leaving {
+  animation: toast-out 180ms var(--ease-in) forwards;
+}
+
+/* ---------- Top nav: sliding highlight ---------- */
+
+.topnav {
+  position: relative;
+}
+
+.topnav-indicator {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  height: 32px;
+  margin-top: -16px;
+  border-radius: var(--radius-control);
+  background: var(--inverse);
+  transition: transform 340ms var(--ease-out), width 340ms var(--ease-out), opacity var(--d-hover) ease;
+  pointer-events: none;
+}
+
+.topnav-item {
+  z-index: 1;
+}
+
+/* The indicator draws the active fill now; the button keeps only the text colour. */
+.topnav-item[aria-current='page'] {
+  background: transparent;
+  transition: color 200ms var(--ease-out) 60ms;
+}
+
+.topnav-item[aria-current='page']:hover {
+  background: transparent;
+}
+
+@keyframes bump {
+  40% {
+    transform: scale(1.25);
+  }
+}
+
+.topnav-badge {
+  animation: bump var(--d-pop) var(--ease-spring);
+}
+
+/* ---------- Press feedback ---------- */
+
+.icon-btn,
+.btn-icon,
+.topnav-item,
+.tabbar-item,
+.connect-client,
+.dropzone-more,
+.segmented-btn,
+.setup-step,
+.empty-card-btn,
+.ai-pill,
+.brand {
+  transition-property: color, background-color, border-color, opacity, transform;
+  transition-duration: var(--d-hover);
+  transition-timing-function: var(--ease-out);
+}
+
+.icon-btn:active:not(:disabled),
+.btn-icon:active:not(:disabled),
+.topnav-item:active,
+.tabbar-item:active,
+.segmented-btn:active,
+.ai-pill:active,
+.dropzone-more:active,
+.brand:active {
+  transform: scale(0.94);
+  transition-duration: var(--d-press);
+}
+
+.btn:active:not(:disabled) {
+  transform: scale(0.97);
+  transition-duration: var(--d-press);
+}
+
+.connect-client:active,
+.empty-card-btn:active,
+.setup-step:active:not(:disabled) {
+  transform: scale(0.98);
+  transition-duration: var(--d-press);
+}
+
+/* ---------- Hover ---------- */
+
+.project-card {
+  transition: transform 260ms var(--ease-out), border-color var(--d-hover) var(--ease-out);
+}
+
+.project-cover img {
+  transition: transform var(--d-image) var(--ease-out);
+}
+
+.project-card:hover .project-cover img {
+  transform: scale(1.04);
+}
+
+.project-card:hover .project-card-body svg:last-child {
+  transform: translateX(3px);
+}
+
+.project-card-body svg {
+  transition: transform var(--d-hover) var(--ease-out);
+}
+
+.text-link-btn svg {
+  transition: transform var(--d-hover) var(--ease-out);
+}
+
+.text-link-btn:hover svg:last-child {
+  transform: translateX(2px);
+}
+
+/* Spot icons tilt a little when their card is hovered */
+.spot-icon {
+  transition: transform 300ms var(--ease-spring);
+}
+
+.capture-bar:hover .spot-icon,
+.empty-card-btn:hover .spot-icon,
+.setup-card:hover .setup-head .spot-icon,
+.connect-lead:hover .spot-icon {
+  transform: rotate(-6deg) scale(1.06);
+}
+
+/* ---------- Confirmations ---------- */
+
+@keyframes icon-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.4) rotate(-20deg);
+  }
+}
+
+.icon-pop {
+  animation: icon-pop var(--d-pop) var(--ease-spring);
+}
+
+/* Checklist: the tick pops in when a step completes */
+.setup-step.is-done .setup-check svg {
+  animation: icon-pop var(--d-pop) var(--ease-spring);
+}
+
+.setup-progress span {
+  transition: width 600ms var(--ease-out);
+}
+
+@keyframes num-roll {
+  from {
+    opacity: 0;
+    transform: translateY(0.35em);
+  }
+}
+
+/* Connect AI: the chosen tile's icon nods */
+@keyframes nod {
+  40% {
+    transform: translateY(-3px);
+  }
+}
+
+.connect-client[aria-checked='true'] svg {
+  animation: nod 360ms var(--ease-spring);
+}
+
+/* ---------- Drop zone ---------- */
+
+.dropzone-icon .spot-icon {
+  transition: transform 300ms var(--ease-spring);
+}
+
+.dropzone-empty:hover .dropzone-icon .spot-icon {
+  transform: translateY(-3px) rotate(-4deg);
+}
+
+.dropzone.is-dragging .dropzone-icon .spot-icon {
+  transform: translateY(-6px) scale(1.12);
+}
+
+.dropzone.is-dragging {
+  transform: scale(1.01);
+}
+
+.dropzone {
+  transition: border-color var(--d-hover) var(--ease-out), background var(--d-hover) var(--ease-out),
+    transform 240ms var(--ease-out);
+}
+
+.dropzone-remove {
+  opacity: 0;
+  transform: scale(0.8);
+  transition: opacity var(--d-hover) var(--ease-out), transform var(--d-hover) var(--ease-out);
+}
+
+.dropzone-thumb:hover .dropzone-remove,
+.dropzone-remove:focus-visible {
+  opacity: 1;
+  transform: none;
+}
+
+@media (hover: none) {
+  .dropzone-remove {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ---------- Disclosures ---------- */
+
+details > summary svg {
+  transition: transform 200ms var(--ease-out);
+}
+
+@keyframes reveal-down {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+details[open] > :not(summary) {
+  animation: reveal-down 220ms var(--ease-out);
+}
+
+/* ---------- Reduced motion: keep fades only where they aid orientation ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    transition-delay: 0ms !important;
+  }
+
+  .topnav-indicator {
+    transition: none !important;
+  }
+}

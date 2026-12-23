@@ -69,6 +69,8 @@ export interface ReferenceItem {
   originalPath: string;
   thumbPath: string;
   aiPath: string;
+  placeholderDataUrl?: string;
+  placeholderColor?: string;
   createdAt: string;
   updatedAt: string;
 }

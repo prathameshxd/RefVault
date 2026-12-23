@@ -4,144 +4,450 @@
     <meta charset="UTF-8" />
     <title>RefVault Capture</title>
     <style>
+      :root {
+        --canvas: #000000;
+        --raised: #191918;
+        --hover: #222221;
+        --line: #222221;
+        --line-strong: #3b3a37;
+        --ink: #eeeeec;
+        --ink-2: #b5b3ad;
+        --ink-3: #8f8d86;
+        --danger: #ff5f86;
+        --pink: #ff6fae;
+        --blue: #5b7cfa;
+        --font: 'Geist', 'Segoe UI', system-ui, -apple-system, sans-serif;
+      }
+      @media (prefers-color-scheme: light) {
+        :root {
+          --canvas: #f9f9f8;
+          --raised: #f1f0ef;
+          --hover: #e9e8e6;
+          --line: #e2e1de;
+          --line-strong: #cfceca;
+          --ink: #21201c;
+          --ink-2: #4b4a45;
+          --ink-3: #63635e;
+          --danger: #b4234a;
+          --pink: #ff7cb5;
+          --blue: #6d8bff;
+        }
+      }
       * {
         box-sizing: border-box;
       }
       body {
-        width: 320px;
+        width: 340px;
         margin: 0;
-        padding: 16px;
-        background: #0b0a09;
-        color: #eceae6;
-        font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-        font-size: 13px;
-        line-height: 1.45;
+        background: var(--canvas);
+        color: var(--ink);
+        font: 13.5px/1.45 var(--font);
       }
-      h1 {
-        font-size: 16px;
-        font-weight: 600;
-        margin: 0 0 12px;
+      [hidden] {
+        display: none !important;
+      }
+      .ln {
+        fill: none;
+        stroke: var(--ink);
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      .pk {
+        fill: var(--pink);
+      }
+      .bl {
+        fill: var(--blue);
+      }
+      .dt {
+        fill: var(--ink);
+      }
+
+      header {
         display: flex;
-        justify-content: space-between;
         align-items: center;
+        justify-content: space-between;
+        padding: 14px 16px;
+        border-bottom: 1px solid var(--line);
       }
-      .pill {
-        font-size: 11px;
-        font-weight: 500;
-        color: #e06d44;
-        background: rgba(224, 109, 68, 0.16);
-        padding: 2px 8px;
-        border-radius: 999px;
-      }
-      label {
-        display: block;
-        font-size: 12px;
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 8px;
         font-weight: 600;
-        color: #b3b0aa;
-        margin: 10px 0 4px;
+        font-size: 14px;
+        letter-spacing: -0.02em;
       }
-      input,
-      select,
-      textarea {
-        width: 100%;
-        background: #151412;
-        color: #eceae6;
-        border: 1px solid #35322e;
-        border-radius: 8px;
-        padding: 8px 10px;
-        font-size: 13px;
-        font-family: inherit;
-        outline: 2px solid transparent;
-        outline-offset: -2px;
+      .conn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        color: var(--ink-3);
+        font-size: 12px;
       }
-      input:focus-visible,
-      select:focus-visible,
-      textarea:focus-visible {
-        outline-color: #e06d44;
+      .conn i {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--line-strong);
       }
-      textarea {
-        min-height: 56px;
-        resize: vertical;
+      .conn.on i {
+        background: var(--ink);
       }
-      .row-2 {
+      main {
+        padding: 16px;
+      }
+
+      .scene {
+        display: block;
+        margin: 0 auto 4px;
+      }
+      .page {
+        margin: 0 0 14px;
+        text-align: center;
+      }
+      .page-title {
+        margin: 0;
+        font-size: 15px;
+        font-weight: 600;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .page-host {
+        margin: 2px 0 0;
+        color: var(--ink-3);
+        font-size: 12px;
+      }
+
+      .grab {
         display: grid;
         grid-template-columns: 1fr 1fr;
         gap: 8px;
       }
-      .actions {
+      .tile {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 6px;
+        padding: 14px 8px 12px;
+        border: 1px solid var(--line-strong);
+        border-radius: 12px;
+        background: transparent;
+        color: var(--ink);
+        font: 600 13px/1.2 var(--font);
+        cursor: pointer;
+        transition: background 0.15s ease, border-color 0.15s ease;
+      }
+      .tile small {
+        color: var(--ink-3);
+        font-weight: 400;
+        font-size: 11.5px;
+      }
+      .tile:hover:not(:disabled) {
+        background: var(--raised);
+        border-color: var(--ink-3);
+      }
+      .tile.primary {
+        border-color: var(--ink);
+        background: var(--ink);
+        color: var(--canvas);
+      }
+      .tile.primary small {
+        color: color-mix(in oklab, var(--canvas) 70%, var(--ink));
+      }
+      .tile.primary .ln {
+        stroke: var(--canvas);
+      }
+      .tile.primary:hover:not(:disabled) {
+        background: color-mix(in oklab, var(--ink) 88%, var(--canvas));
+      }
+      .tile:disabled {
+        opacity: 0.5;
+        cursor: progress;
+      }
+      .tile:focus-visible,
+      select:focus-visible,
+      input:focus-visible,
+      textarea:focus-visible,
+      summary:focus-visible,
+      .link:focus-visible {
+        outline: 2px solid var(--ink);
+        outline-offset: 2px;
+      }
+
+      .field {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-top: 14px;
+      }
+      .field label {
+        color: var(--ink-3);
+        font-size: 12.5px;
+        flex: none;
+      }
+      select,
+      input,
+      textarea {
+        width: 100%;
+        min-height: 34px;
+        padding: 7px 10px;
+        border: 1px solid var(--line-strong);
+        border-radius: 8px;
+        background: transparent;
+        color: var(--ink);
+        font: 13px/1.4 var(--font);
+      }
+      select option {
+        background: var(--canvas);
+      }
+      textarea {
+        min-height: 52px;
+        resize: vertical;
+      }
+
+      details {
+        margin-top: 12px;
+      }
+      summary {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        color: var(--ink-3);
+        font-size: 12.5px;
+        cursor: pointer;
+        list-style: none;
+        border-radius: 4px;
+      }
+      summary::-webkit-details-marker {
+        display: none;
+      }
+      summary:hover {
+        color: var(--ink);
+      }
+      summary svg {
+        transition: transform 0.15s ease;
+      }
+      details[open] summary svg {
+        transform: rotate(180deg);
+      }
+      .more {
         display: flex;
         flex-direction: column;
         gap: 8px;
-        margin-top: 14px;
+        margin-top: 10px;
       }
-      button {
-        border: 1px solid #35322e;
-        background: transparent;
-        color: #eceae6;
-        border-radius: 8px;
-        padding: 9px 12px;
-        font-size: 13px;
-        font-weight: 500;
-        font-family: inherit;
-        cursor: pointer;
+      .more label {
+        display: block;
+        margin-bottom: 4px;
+        color: var(--ink-3);
+        font-size: 12px;
       }
-      button:hover:not(:disabled) {
-        background: #1f1d1a;
+
+      .state {
+        padding: 8px 4px 4px;
+        text-align: center;
       }
-      button:disabled {
-        opacity: 0.55;
-        cursor: not-allowed;
-      }
-      button.primary {
-        background: #e06d44;
-        border-color: #e06d44;
-        color: #140f0c;
+      .state h2 {
+        margin: 6px 0 4px;
+        font-size: 15px;
         font-weight: 600;
       }
-      button.primary:hover:not(:disabled) {
-        background: #eb7c54;
-        border-color: #eb7c54;
+      .state p {
+        margin: 0 auto;
+        max-width: 26ch;
+        color: var(--ink-3);
+        font-size: 12.5px;
+      }
+      .state code {
+        font: 12px ui-monospace, monospace;
+        color: var(--ink-2);
+      }
+      .row {
+        display: flex;
+        justify-content: center;
+        gap: 8px;
+        margin-top: 14px;
+      }
+      .btn {
+        height: 34px;
+        padding: 0 14px;
+        border: 1px solid var(--line-strong);
+        border-radius: 8px;
+        background: transparent;
+        color: var(--ink);
+        font: 500 13px var(--font);
+        cursor: pointer;
+      }
+      .btn:hover {
+        background: var(--raised);
+      }
+      .btn.solid {
+        border-color: var(--ink);
+        background: var(--ink);
+        color: var(--canvas);
+      }
+      .btn.solid:hover {
+        background: color-mix(in oklab, var(--ink) 88%, var(--canvas));
       }
       #status {
-        margin-top: 10px;
         min-height: 18px;
+        margin: 12px 0 0;
+        color: var(--ink-3);
         font-size: 12px;
-        color: #b3b0aa;
+        text-align: center;
+      }
+      #status.err {
+        color: var(--danger);
+      }
+      .bob {
+        animation: bob 5s ease-in-out infinite;
+      }
+      @keyframes bob {
+        50% {
+          transform: translateY(-3px);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .bob {
+          animation: none;
+        }
       }
     </style>
   </head>
   <body>
-    <h1>RefVault <span class="pill">Capture</span></h1>
+    <header>
+      <span class="brand">
+        <svg width="20" height="20" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+          <path
+            d="M3 10V5a2 2 0 0 1 2-2h5M22 3h5a2 2 0 0 1 2 2v5M29 22v5a2 2 0 0 1-2 2h-5M10 29H5a2 2 0 0 1-2-2v-5"
+            stroke="currentColor"
+            stroke-width="2.8"
+            stroke-linecap="round"
+          />
+          <rect x="11" y="11" width="12" height="12" rx="2.5" fill="currentColor" />
+        </svg>
+        RefVault
+      </span>
+      <span id="conn" class="conn"><i></i><span id="conn-label">Connecting…</span></span>
+    </header>
 
-    <div class="row-2">
-      <div>
-        <label for="workspace">Workspace</label>
-        <select id="workspace"></select>
-      </div>
-      <div>
-        <label for="category">Category</label>
-        <select id="category">
-          <option value="auto">Auto-detect</option>
-          <option value="Landing">Landing</option>
-          <option value="SaaS">SaaS</option>
-          <option value="Case Study">Case Study</option>
-          <option value="Other">Other</option>
-        </select>
-      </div>
-    </div>
+    <main>
+      <!-- Ready: grab something from this page -->
+      <section id="view-ready" hidden>
+        <svg class="scene bob" width="168" height="96" viewBox="0 0 168 96" aria-hidden="true">
+          <rect class="pk" x="38" y="16" width="96" height="64" rx="5" />
+          <rect class="ln" x="32" y="10" width="96" height="64" rx="5" />
+          <path class="ln" d="M32 22h96" />
+          <circle class="dt" cx="40" cy="16" r="1.6" />
+          <circle class="dt" cx="46" cy="16" r="1.6" />
+          <circle class="dt" cx="52" cy="16" r="1.6" />
+          <rect class="bl" x="48" y="34" width="34" height="26" rx="2" />
+          <path class="ln" d="M44 30v-2h4M84 28h4v2M88 60v2h-4M48 64h-4v-2" />
+          <path class="ln" d="M94 36h22M94 44h16M94 52h20" />
+          <path class="ln" d="M120 60l8 26 5-9 10 7 3-4-9-8 9-4z" />
+          <path class="ln" d="M18 30l-6-4M16 44h-7M140 22l6-5M146 34h7" />
+        </svg>
+        <div class="page">
+          <p id="page-title" class="page-title">This page</p>
+          <p id="page-host" class="page-host"></p>
+        </div>
 
-    <label for="tags">Tags (comma separated)</label>
-    <input id="tags" placeholder="behance, case-study, hero" />
+        <div class="grab">
+          <button id="capture-tab" type="button" class="tile primary">
+            <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true">
+              <path class="ln" d="M4 11V6a2 2 0 0 1 2-2h5M21 4h5a2 2 0 0 1 2 2v5M28 21v5a2 2 0 0 1-2 2h-5M11 28H6a2 2 0 0 1-2-2v-5" />
+              <rect class="ln" x="11" y="11" width="10" height="10" rx="2" />
+            </svg>
+            Screenshot
+            <small>What you see now</small>
+          </button>
+          <button id="capture-hero" type="button" class="tile">
+            <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true">
+              <rect class="pk" x="7" y="9" width="18" height="14" rx="1.5" />
+              <rect class="ln" x="5" y="7" width="22" height="18" rx="2" />
+              <path class="ln" d="M8 21l5-5 4 4 3-3 4 4" />
+              <circle class="ln" cx="20.5" cy="12" r="1.6" />
+            </svg>
+            Main image
+            <small>Biggest on the page</small>
+          </button>
+        </div>
 
-    <label for="borrow">What to borrow</label>
-    <textarea id="borrow" placeholder="Layout rhythm, type contrast, spacing..."></textarea>
+        <div class="field">
+          <label for="workspace">Save to</label>
+          <select id="workspace"></select>
+        </div>
 
-    <div class="actions">
-      <button id="capture-tab" type="button" class="primary">Capture Visible Screenshot</button>
-      <button id="capture-hero" type="button">Grab Largest Image on Page</button>
-    </div>
+        <details>
+          <summary>
+            Add details
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
+              <path d="M6 9l6 6 6-6" />
+            </svg>
+          </summary>
+          <div class="more">
+            <div>
+              <label for="tags">Tags</label>
+              <input id="tags" placeholder="hero, pricing, dark" />
+            </div>
+            <div>
+              <label for="borrow">What to borrow</label>
+              <textarea id="borrow" placeholder="Type contrast, spacing…"></textarea>
+            </div>
+            <div>
+              <label for="category">Category</label>
+              <select id="category">
+                <option value="auto">Pick automatically</option>
+                <option value="Landing">Landing</option>
+                <option value="SaaS">SaaS</option>
+                <option value="Case Study">Case study</option>
+                <option value="Other">Other</option>
+              </select>
+            </div>
+          </div>
+        </details>
 
-    <div id="status"></div>
+        <p id="status" role="status"></p>
+      </section>
+
+      <!-- Saved -->
+      <section id="view-saved" class="state" hidden>
+        <svg class="scene bob" width="150" height="100" viewBox="0 0 150 100" aria-hidden="true">
+          <path class="bl" d="M42 34h70l-6 50H48z" />
+          <path class="ln" d="M36 28h70l-6 50H42z" />
+          <rect class="pk" x="58" y="10" width="34" height="26" rx="2" transform="rotate(-8 75 23)" />
+          <rect class="ln" x="54" y="6" width="34" height="26" rx="2" transform="rotate(-8 71 19)" />
+          <path class="ln" d="M58 52l8 8 16-16" />
+          <path class="ln" d="M20 20l6 4M22 40h-8M124 18l-6 5M128 38h8M118 60l6 3" />
+        </svg>
+        <h2>Saved</h2>
+        <p id="saved-note">It's in your library.</p>
+        <div class="row">
+          <button id="save-another" type="button" class="btn">Save another</button>
+          <button id="open-app" type="button" class="btn solid">Open RefVault</button>
+        </div>
+      </section>
+
+      <!-- Offline: the app isn't running -->
+      <section id="view-offline" class="state" hidden>
+        <svg class="scene" width="150" height="100" viewBox="0 0 150 100" aria-hidden="true">
+          <path class="bl" d="M34 42h30v12a15 15 0 0 1-30 0z" />
+          <path class="ln" d="M36 22v14M52 22v14M28 36h32v12a16 16 0 0 1-32 0zM44 64v18" />
+          <path class="pk" d="M92 42h30v14H92z" />
+          <rect class="ln" x="88" y="36" width="32" height="24" rx="4" />
+          <circle class="dt" cx="98" cy="48" r="2" />
+          <circle class="dt" cx="110" cy="48" r="2" />
+          <path class="ln" d="M68 44l4 4M76 40l2 6M70 54l6 0" />
+        </svg>
+        <h2>RefVault isn't open</h2>
+        <p>Start the app on this computer, then try again. It runs at <code>localhost:4321</code>.</p>
+        <div class="row">
+          <button id="retry" type="button" class="btn solid">Try again</button>
+        </div>
+      </section>
+    </main>
     <script src="popup.js"></script>
   </body>
 </html>

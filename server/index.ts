@@ -18,16 +18,19 @@ import {
   setSettingValue,
   updateAppSettings,
   updateReference,
+  updateReferencePlaceholder,
   updateWorkspace,
 } from './db.js';
 import { analyzeReferenceWithAI } from './ai-analyzer.js';
 import { generateReferenceBriefMarkdown, generateWorkspaceBriefMarkdown } from './brief-generator.js';
 import {
+  buildPlaceholderData,
   classifyReferenceCategory,
   deleteStoredFiles,
   detectSourcePlatform,
   normalizeCategory,
   processAndStoreImage,
+  regenerateThumb800,
   workspaceSlugForCategory,
 } from './image-processor.js';
 import { originGuard } from './origin-guard.js';
@@ -624,6 +627,26 @@ function listenOn(host: string, onListening?: () => void): void {
   server.listen(PORT, host, onListening);
 }
 
+async function backfillImagePipeline(): Promise<void> {
+  const all = listReferences();
+  for (const ref of all) {
+    if (ref.placeholderDataUrl && ref.placeholderColor) continue;
+    try {
+      const origAbs = path.join(VAULT_DIR, ref.originalPath);
+      const srcPath = fs.existsSync(origAbs) ? origAbs : path.join(VAULT_DIR, ref.thumbPath);
+      if (!fs.existsSync(srcPath)) continue;
+      const buf = await fs.promises.readFile(srcPath);
+      if (fs.existsSync(origAbs) && ref.thumbPath) {
+        await regenerateThumb800(buf, ref.thumbPath);
+      }
+      const { placeholderDataUrl, placeholderColor } = await buildPlaceholderData(buf, ref.colors[0]?.hex);
+      updateReferencePlaceholder(ref.id, placeholderDataUrl, placeholderColor);
+    } catch {
+      // skip corrupted file during backfill
+    }
+  }
+}
+
 listenOn('::1');
 listenOn('127.0.0.1', () => {
   console.log(`RefVault API server running at http://localhost:${PORT}`);
@@ -632,6 +655,11 @@ listenOn('127.0.0.1', () => {
   if (rawSettings.autoClassifiedV2 !== 'true') {
     autoClassifyVaultReferences(true)
       .then(() => setSettingValue('autoClassifiedV2', 'true'))
+      .catch(() => null);
+  }
+  if (rawSettings.imagePipelineV2 !== 'true') {
+    backfillImagePipeline()
+      .then(() => setSettingValue('imagePipelineV2', 'true'))
       .catch(() => null);
   }
 });

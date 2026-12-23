@@ -53,6 +53,8 @@ db.exec(`
     original_path TEXT NOT NULL,
     thumb_path TEXT NOT NULL,
     ai_path TEXT NOT NULL,
+    placeholder_data_url TEXT NOT NULL DEFAULT '',
+    placeholder_color TEXT NOT NULL DEFAULT '',
     source_hash TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
@@ -176,6 +178,18 @@ function migrateCategories(): void {
   ).run();
 }
 
+function ensureReferenceColumns(): void {
+  const cols = db.prepare('PRAGMA table_info(references_tbl)').all() as Array<{ name: string }>;
+  const existing = new Set(cols.map((c) => c.name));
+  if (!existing.has('placeholder_data_url')) {
+    db.exec(`ALTER TABLE references_tbl ADD COLUMN placeholder_data_url TEXT NOT NULL DEFAULT ''`);
+  }
+  if (!existing.has('placeholder_color')) {
+    db.exec(`ALTER TABLE references_tbl ADD COLUMN placeholder_color TEXT NOT NULL DEFAULT ''`);
+  }
+}
+
+ensureReferenceColumns();
 seedDefaults();
 migrateCategories();
 
@@ -232,6 +246,8 @@ function mapReference(row: Record<string, unknown>): ReferenceItem {
     originalPath: String(row.original_path ?? ''),
     thumbPath: String(row.thumb_path ?? ''),
     aiPath: String(row.ai_path ?? ''),
+    placeholderDataUrl: String(row.placeholder_data_url ?? ''),
+    placeholderColor: String(row.placeholder_color ?? ''),
     createdAt: String(row.created_at),
     updatedAt: String(row.updated_at),
   };
@@ -381,8 +397,9 @@ export function insertReference(ref: Omit<ReferenceItem, 'createdAt' | 'updatedA
       id, workspace_id, title, source_platform, source_url, category,
       tags_json, what_to_borrow, what_to_avoid, ai_analysis_json, colors_json,
       theme_mode, viewport_type, width, height, original_size_bytes, ai_size_bytes,
-      original_filename, original_path, thumb_path, ai_path, source_hash, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      original_filename, original_path, thumb_path, ai_path,
+      placeholder_data_url, placeholder_color, source_hash, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     ref.id,
     ref.workspaceId,
@@ -405,6 +422,8 @@ export function insertReference(ref: Omit<ReferenceItem, 'createdAt' | 'updatedA
     ref.originalPath,
     ref.thumbPath,
     ref.aiPath,
+    ref.placeholderDataUrl ?? '',
+    ref.placeholderColor ?? '',
     ref.sourceHash ?? null,
     now,
     now,
@@ -448,6 +467,14 @@ export function updateReference(
     id,
   );
   return getReferenceById(id);
+}
+
+export function updateReferencePlaceholder(id: string, placeholderDataUrl: string, placeholderColor: string): void {
+  db.prepare(`UPDATE references_tbl SET placeholder_data_url = ?, placeholder_color = ? WHERE id = ?`).run(
+    placeholderDataUrl,
+    placeholderColor,
+    id,
+  );
 }
 
 export function deleteReference(id: string): ReferenceItem | null {
